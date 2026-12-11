@@ -88,6 +88,13 @@ accounts) and Claude in Chrome (the coach reads Google Meet's live captions).
 9. Got a Google Maps scraper `results.csv`? Say "import these leads". The skill also hands off to your other
    plugins: an email check before sending, call prep and objection help, and copy polish (see the table in
    `outbound-desk/SKILL.md`).
+10. Every import also looks each business up in free government USDOT data: their DOT number, how many
+    trucks (power units) and drivers they have registered, and when they last updated it. That shows in
+    Notion, and step 1 can open with "I noticed you run 7 trucks under your DOT number." Claude can add one
+    line of recent news from `/last30days` for the ones you pick.
+11. Any lead list a plugin gives you as a CSV (the Maps scraper, coldoutboundskills' list builder) can become
+    its own new table in Notion under Outbound Desk, the way it would get a new tab in Google Sheets. Say
+    "put this list in Notion" and give it a name.
 
 ## How to use it
 

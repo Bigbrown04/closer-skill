@@ -14,13 +14,18 @@ EX = os.path.join(HERE, "examples")
 
 
 class DeskTest(unittest.TestCase):
+    CENSUS = []
+
     def setUp(self):
+        self._http = D.http_json
+        D.http_json = lambda url, timeout=20: self.CENSUS
         self.dir = tempfile.mkdtemp()
         self.p = D.paths(self.dir)
         self.run_cmd("setup", "--name", "Zack Example", "--dealership", "Example Chevrolet",
                      "--address", "1 Main St, Freehold, NJ 07728", "--phone", "732-555-0100")
 
     def tearDown(self):
+        D.http_json = self._http
         shutil.rmtree(self.dir)
 
     def run_cmd(self, *args):
@@ -224,6 +229,79 @@ class Import(DeskTest):
         self.run_cmd("plan", "--id", "shore-line-plumbing-heating", "--start", "2026-12-14")
         seq = D.read_json(os.path.join(self.p["sequences"], "shore-line-plumbing-heating.json"))
         self.assertNotIn("email", [s["channel"] for s in seq["steps"]])
+
+
+class Table(DeskTest):
+    def test_scraper_csv_becomes_a_notion_table(self):
+        path = os.path.join(self.dir, "results.csv")
+        with open(path, "w") as fh:
+            fh.write("input_id,title,category,website,phone,review_count,emails,images\n"
+                     "1,Shore Line Plumbing,Plumber,https://shoreline.example,(732) 555-0111,40,"
+                     "office@shoreline.example,\"[{\"\"url\"\": \"\"x\"\"}]\"\n"
+                     "2,Green Acres,Landscaper,,,12,,[]\n")
+        pay = D.table_payload(path, "Plumbers Dec 2026")
+        self.assertTrue(pay["schema"].startswith('CREATE TABLE ("title" TITLE'))
+        self.assertIn('"website" URL', pay["schema"])
+        self.assertIn('"phone" PHONE_NUMBER', pay["schema"])
+        self.assertIn('"review_count" NUMBER', pay["schema"])
+        self.assertIn('"emails" EMAIL', pay["schema"])
+        self.assertNotIn("images", pay["schema"])
+        self.assertEqual(pay["rows"][0]["review_count"], 40)
+        self.assertNotIn("website", pay["rows"][1])
+        self.assertEqual(pay["row_count"], 2)
+
+
+class Enrich(DeskTest):
+    CENSUS = [{"dot_number": "1234567", "legal_name": "GREEN ACRES LANDSCAPING LLC", "phy_city": "FREEHOLD",
+               "phy_state": "NJ", "nbr_power_unit": "7", "driver_total": "9", "mcs150_date": "2025-04-02T00:00:00.000"},
+              {"dot_number": "999", "legal_name": "GREEN ACRES FARM SUPPLY", "phy_city": "VINELAND", "phy_state": "NJ",
+               "nbr_power_unit": "2"}]
+
+    def test_census_match_fills_fleet_size_and_opener(self):
+        self.add_all()
+        msg = D.enrich_profile(self.p, "mike-green-acres", use_safer=False)
+        self.assertIn("USDOT 1234567 (sure match), 7 power units", msg)
+        prof = D.load_profile(self.p, "mike-green-acres")
+        self.assertEqual(prof["fmcsa"]["drivers"], 9)
+        self.assertEqual(prof["fmcsa"]["last_update"], "2025-04-02")
+        self.assertEqual(prof["fleet_size"], "7")
+        prof["interest"] = None
+        D.write_json(D.profile_path(self.p, "mike-green-acres"), prof)
+        self.run_cmd("plan", "--id", "mike-green-acres", "--start", "2026-12-14")
+        seq = D.read_json(os.path.join(self.p["sequences"], "mike-green-acres.json"))
+        self.assertIn("I noticed Green Acres Landscaping runs 7 trucks under its DOT number", seq["steps"][0]["body"])
+        pay = D.notion_payload(self.p)
+        self.assertEqual(pay["active"][0]["DOT number"], "1234567")
+        self.assertEqual(pay["active"][0]["Power units"], 7)
+
+    def test_no_match_and_network_failure_are_graceful(self):
+        self.add_all()
+        self.CENSUS = [{"dot_number": "5", "legal_name": "SHORE LINE PLUMBING", "phy_state": "NJ"}]
+        self.assertIn("no USDOT registration", D.enrich_profile(self.p, "mike-green-acres", use_safer=False))
+
+        def boom(url, timeout=20):
+            raise OSError("down")
+        D.http_json = boom
+        self.assertIn("lookup failed", D.enrich_profile(self.p, "mike-green-acres", use_safer=False))
+
+    def test_safer_missing_is_skipped(self):
+        snap, why = D.safer_check("1234567")
+        if snap is None:
+            self.assertTrue(why)
+
+    def test_note_from_last30days_goes_to_notion(self):
+        self.add_all()
+        self.run_cmd("plan", "--id", "mike-green-acres", "--start", "2026-12-14")
+        self.run_cmd("note", "--id", "mike-green-acres", "--source", "last30days",
+                     "--text", "Posted they're hiring two foremen for spring")
+        self.assertEqual(D.notion_payload(self.p)["active"][0]["Recent news"], "Posted they're hiring two foremen for spring")
+
+    def test_import_enriches_automatically(self):
+        path = os.path.join(self.dir, "results.csv")
+        with open(path, "w") as fh:
+            fh.write("title,category,address\nGreen Acres Landscaping,Landscaper,\"18 Orchard Rd, Freehold, NJ 07728\"\n")
+        code, out = self.run_cmd("import", "--file", path, "--no-safer")
+        self.assertIn("USDOT 1234567", out)
 
 
 class Notion(DeskTest):
