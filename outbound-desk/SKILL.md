@@ -142,6 +142,21 @@ python3 "${CLAUDE_SKILL_DIR}/desk.py" note --id <id> --source last30days --text 
     `desk.py note --source last30days`. It shows in Notion as Recent news. Nothing about anyone's
     private life.
 
+    **Vehicles: proof only, never a guess.** The same lookup finds the vehicles the business really runs,
+    from three places: (a) FMCSA roadside inspections for its DOT number (datasets `fx4q-ay7w` and
+    `wt8s-2hbx` on data.transportation.gov list each inspected unit's make and VIN; the VIN is decoded
+    with NHTSA's free vPIC API; trailers are left out), (b) its own website naming a make and model, and
+    (c) the current vehicles or trade-in pasted from FOCUS or Mastermind. Each one is paired with a
+    comparable Chevy from `chevy_match.json` (for example Ford Transit to Express Cargo, F-250 to
+    Silverado 2500HD, Isuzu NPR to Low Cab Forward); a Chevy they already run says so. `desk.py show`
+    prints them under "Vehicles we have proof of" with the proof, and Notion gets Vehicles found, Chevy
+    comparable and Vehicle proof columns. The sequence names a vehicle only from this list: "I noticed
+    <company> runs a Ford Transit" and "options on the Chevy Express Cargo next to the Ford Transit you run
+    now". A vehicle seen only on the website stays a `[fill: ...]` until the user confirms it is theirs
+    (a shop may just mention a brand). With no proof, the drafts name no vehicle and the call asks what
+    they drive. Never add a vehicle to a draft that isn't in this list. Confirm model availability and
+    specs with the fleet manager before quoting a comparable.
+
 13. **Lead lists into Notion, instead of Google Sheets.** Any plugin that hands you a list as a CSV (the
     Google Maps scraper's `results.csv`, `coldoutboundskills` list-builder's final CSV, `/prospector`'s
     `closer/leads.csv`) becomes its own new Notion database under the Outbound Desk page, the way a list
@@ -154,11 +169,13 @@ python3 "${CLAUDE_SKILL_DIR}/desk.py" note --id <id> --source last30days --text 
 
 14. **The fleet search, once or twice a month, in one go.** `desk.py fleet-search run` does it all:
     it writes one Google Maps search per business type per town (`fleet_search.json`: every town within
-    30 miles of the dealership on Route 9 in Freehold, and the business types that run work vehicles,
+    20 miles of the dealership on Route 9 in Freehold, and the business types that run work vehicles,
     grouped by category), runs the `google-maps-scraper` program, then keeps each business once, drops
     closed ones, ones too far away, anyone on Do Not Contact and anyone worked in the last 180 days,
-    imports them, looks each one up in USDOT data, and writes `closer/fleet_search/<date>/fleet_search.csv`
-    sorted by category (most trucks first). The full search is about 1,800 Google Maps searches, which
+    imports them, looks each one up in USDOT data, inspection records and its website for the vehicles it runs, and
+    writes `closer/fleet_search/<date>/fleet_search.csv` sorted by category (most trucks first), with
+    Vehicles found, Chevy comparable and Vehicle proof columns. Toms River, Edison and Hamilton sit just
+    past 20 miles; `--radius 21` takes them in. The full search is about 1,200 Google Maps searches, which
     takes hours, so for twice a month use `--part 1/2` on the first run and `--part 2/2` on the second:
     each covers half the towns. `--categories landscaping construction` narrows it. It runs on the
     user's own computer (the scraper needs it); if the scraper stops early, `fleet-search finish
@@ -174,6 +191,7 @@ Hand off by name when the plugin is installed; when it isn't, say what it would 
 | --- | --- | --- |
 | Finding businesses to start sequences with | `google-maps-scraper` (gosom) on the home computer, or `/prospector` | Its `results.csv` (or `closer/leads.csv`) goes straight in with `desk.py import`, which looks each one up in USDOT data (step 12). Then plan the best ones one at a time. |
 | How many trucks they really run | USDOT data via `afeld/sodapy`'s dataset, plus `arthurtyukayev/python-safer` | Step 12: DOT number, power units, drivers, last update. |
+| Which vehicles they really drive | FMCSA inspection records plus NHTSA vPIC VIN decode (the API `davidpeckham/vpic-api` wraps) | Step 12: make, model and year with proof, and the comparable Chevy. |
 | Before step 1 goes out | `check-if-email-exists` (Reacher) | Checks the address without sending mail. Record its `is_reachable` with `consent --email-status`; `invalid` drops the email steps, `risky` means ask first. It needs outbound port 25, which many home internet plans block. |
 | Writing or polishing a draft | `coldoutboundskills`: `campaign-copywriting`, `spam-word-checker` | First-line strategies (problem sniffing, whole-offer) for step 1, and a spam-word pass before the user's yes. Skip its bulk-sending tools (Smartlead and the rest): Outbound Desk is one-to-one. |
 | Before a call step or a booked appointment | Sales plugin (`knowledge-work-plugins`): `call-prep`, `account-research` | A one-page brief from the profile and notes, with discovery questions. `/researcher` does the same from the business's website. |

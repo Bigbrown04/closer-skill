@@ -15,17 +15,33 @@ EX = os.path.join(HERE, "examples")
 
 class DeskTest(unittest.TestCase):
     CENSUS = []
+    API = {}      # url piece -> JSON reply, e.g. {"fx4q-ay7w": [...inspections...]}
+    PAGES = {}    # url piece -> website HTML
+
+    def fake_json(self, url, timeout=20):
+        for piece, reply in self.API.items():
+            if piece in url:
+                return reply
+        if "az4n-8mr2" in url:
+            return self.CENSUS
+        return [] if "data.transportation.gov" in url else {"Results": [{}]}
+
+    def fake_text(self, url, timeout=12, limit=0):
+        for piece, html in self.PAGES.items():
+            if piece in url:
+                return html
+        raise OSError("no network in tests")
 
     def setUp(self):
-        self._http = D.http_json
-        D.http_json = lambda url, timeout=20: self.CENSUS
+        self._http, self._text = D.http_json, D.http_text
+        D.http_json, D.http_text = self.fake_json, self.fake_text
         self.dir = tempfile.mkdtemp()
         self.p = D.paths(self.dir)
         self.run_cmd("setup", "--name", "Zack Example", "--dealership", "Example Chevrolet",
                      "--address", "1 Main St, Freehold, NJ 07728", "--phone", "732-555-0100")
 
     def tearDown(self):
-        D.http_json = self._http
+        D.http_json, D.http_text = self._http, self._text
         shutil.rmtree(self.dir)
 
     def run_cmd(self, *args):
@@ -269,6 +285,12 @@ class Enrich(DeskTest):
         D.write_json(D.profile_path(self.p, "mike-green-acres"), prof)
         self.run_cmd("plan", "--id", "mike-green-acres", "--start", "2026-12-14")
         seq = D.read_json(os.path.join(self.p["sequences"], "mike-green-acres.json"))
+        # the pasted 2016 Ford F-350 is proof, so it leads; the DOT truck count is the fallback
+        self.assertIn("I noticed Green Acres Landscaping runs a Ford F-350.", seq["steps"][0]["body"])
+        prof["current_vehicles"] = None
+        D.write_json(D.profile_path(self.p, "mike-green-acres"), prof)
+        self.run_cmd("plan", "--id", "mike-green-acres", "--start", "2026-12-14", "--replace")
+        seq = D.read_json(os.path.join(self.p["sequences"], "mike-green-acres.json"))
         self.assertIn("I noticed Green Acres Landscaping runs 7 trucks under its DOT number", seq["steps"][0]["body"])
         pay = D.notion_payload(self.p)
         self.assertEqual(pay["active"][0]["DOT number"], "1234567")
@@ -304,19 +326,101 @@ class Enrich(DeskTest):
         self.assertIn("USDOT 1234567", out)
 
 
+class Vehicles(DeskTest):
+    INSPECTIONS = [{"inspection_id": "111", "insp_date": "2026-05-01T00:00:00.000"},
+                   {"inspection_id": "222", "insp_date": "2025-09-12T00:00:00.000"}]
+    UNITS = [{"inspection_id": "111", "insp_unit_make": "FORD", "insp_unit_vehicle_id_number": "1FTBR1C80LKA12345"},
+             {"inspection_id": "111", "insp_unit_make": "WABASH", "insp_unit_vehicle_id_number": "1JJV532W0ML000001"},
+             {"inspection_id": "222", "insp_unit_make": "FORD", "insp_unit_vehicle_id_number": "1FTBR1C80LKA12345"}]
+    VPIC = {"Results": [{"Make": "FORD", "Model": "Transit", "ModelYear": "2020", "BodyClass": "Van",
+                         "VehicleType": "TRUCK"}]}
+
+    def setUp(self):
+        super().setUp()
+        self.CENSUS = [{"dot_number": "1234567", "legal_name": "GREEN ACRES LANDSCAPING LLC", "phy_city": "FREEHOLD",
+                        "phy_state": "NJ", "power_units": "7", "total_drivers": "9"}]
+
+    def strip(self):
+        prof = self.add_all()
+        prof["interest"] = prof["current_vehicles"] = None
+        D.write_json(D.profile_path(self.p, "mike-green-acres"), prof)
+
+    def test_inspection_vin_becomes_vehicle_with_chevy_match(self):
+        self.API = {"fx4q-ay7w": self.INSPECTIONS, "wt8s-2hbx": self.UNITS, "vpic": self.VPIC}
+        self.strip()
+        msg = D.enrich_profile(self.p, "mike-green-acres", use_safer=False)
+        self.assertIn("Vehicles with proof: Ford Transit", msg)
+        prof = D.load_profile(self.p, "mike-green-acres")
+        self.assertEqual(len(prof["vehicles"]), 1)  # same VIN twice, trailer left out
+        v = prof["vehicles"][0]
+        self.assertEqual((v["vehicle"], v["chevy"], v["kind"]), ("2020 Ford Transit", "Express Cargo", "van"))
+        self.assertIn("FMCSA roadside inspection 2026-05-01, VIN 1FTBR1C80LKA12345", v["proof"])
+        self.run_cmd("plan", "--id", "mike-green-acres", "--start", "2026-12-14")
+        seq = D.read_json(os.path.join(self.p["sequences"], "mike-green-acres.json"))
+        body = seq["steps"][0]["body"]
+        self.assertIn("I noticed Green Acres Landscaping runs a Ford Transit.", body)
+        self.assertIn("options on the Chevy Express Cargo next to the Ford Transit you run now", body)
+        self.assertIn("Green Acres Landscaping's vans", seq["steps"][0]["subject"])
+        code, out = self.run_cmd("show", "--id", "mike-green-acres")
+        self.assertIn("Chevy: Express Cargo", out)
+        self.assertIn("proof: FMCSA roadside inspection", out)
+        row = D.notion_payload(self.p)["active"][0]
+        self.assertEqual(row["Vehicles found"], "Ford Transit")
+        self.assertEqual(row["Chevy comparable"], "Ford Transit: Express Cargo")
+
+    def test_website_mention_needs_your_check(self):
+        self.PAGES = {"greenacres": "<html><script>var ford='x'</script><p>Our crews roll out in a 2021 Ford F-250 "
+                                    "Super Duty with a dump body.</p></html>"}
+        self.strip()
+        prof = D.load_profile(self.p, "mike-green-acres")
+        prof["website"] = "greenacres.example"
+        D.write_json(D.profile_path(self.p, "mike-green-acres"), prof)
+        D.enrich_profile(self.p, "mike-green-acres", use_safer=False)
+        v = D.load_profile(self.p, "mike-green-acres")["vehicles"][0]
+        self.assertEqual((v["vehicle"], v["chevy"]), ("2021 Ford F-250", "Silverado 2500HD or 3500HD"))
+        self.assertIn("roll out in a 2021 Ford F-250", v["proof"])
+        self.run_cmd("plan", "--id", "mike-green-acres", "--start", "2026-12-14")
+        seq = D.read_json(os.path.join(self.p["sequences"], "mike-green-acres.json"))
+        self.assertIn("[fill: their website mentions the Ford F-250", seq["steps"][0]["body"])
+
+    def test_no_proof_means_no_vehicle_named(self):
+        self.CENSUS = []
+        self.strip()
+        D.enrich_profile(self.p, "mike-green-acres", use_safer=False)
+        self.run_cmd("plan", "--id", "mike-green-acres", "--start", "2026-12-14")
+        seq = D.read_json(os.path.join(self.p["sequences"], "mike-green-acres.json"))
+        self.assertIn("some options that fit the work you do?", seq["steps"][0]["body"])
+        for st in seq["steps"]:
+            for word in ("Silverado", "Express", "BrightDrop", "Chassis Cab", "Equinox"):
+                self.assertNotIn(word, (st.get("subject") or "") + st["body"])
+        code, out = self.run_cmd("show", "--id", "mike-green-acres")
+        self.assertIn("none yet. Ask what they drive", out)
+
+    def test_scan_text_and_matches(self):
+        found = D.scan_text("We ram it home. Fleet: 2019 Ram ProMaster 2500 vans, a Chevy Silverado 2500HD, "
+                            "an Isuzu NPR box truck and a Ford dealership down the street.", "test")
+        self.assertEqual([(v["vehicle"], v["chevy"].split(" (")[0]) for v in found],
+                         [("2019 Ram ProMaster", "Express Cargo"),
+                          ("Chevrolet Silverado", "already Chevrolet: newer model year or added units"),
+                          ("Isuzu NPR", "Chevrolet Low Cab Forward")])
+        self.assertEqual(D.chevy_match("toyota tacoma")["chevy"], "Colorado")
+        self.assertEqual(D.chevy_match("ford f-550")["chevy"], "Silverado 4500HD or 5500HD chassis cab")
+
+
 class FleetSearch(DeskTest):
     def test_queries_cover_towns_in_radius_by_category(self):
         cfg = D.read_json(D.FLEET_SEARCH)
-        lines, towns = D.build_queries(cfg, 30)
+        self.assertEqual(cfg["home"]["radius_miles"], 20)
+        lines, towns = D.build_queries(cfg, cfg["home"]["radius_miles"])
         names = {t["name"] for t in towns}
         self.assertIn("Howell", names)
-        self.assertNotIn("Barnegat", names)  # about 34 miles out
-        self.assertTrue(all(t["miles"] <= 30 for t in towns))
+        self.assertNotIn("Toms River", names)  # about 20.6 miles out
+        self.assertTrue(all(t["miles"] <= 20 for t in towns))
         self.assertIn("landscaping company in Freehold Township, NJ #!#landscaping|Freehold Township", lines)
-        half1, _ = D.build_queries(cfg, 30, part="1/2")
-        half2, _ = D.build_queries(cfg, 30, part="2/2")
+        half1, _ = D.build_queries(cfg, 20, part="1/2")
+        half2, _ = D.build_queries(cfg, 20, part="2/2")
         self.assertEqual(len(half1) + len(half2), len(lines))
-        only, _ = D.build_queries(cfg, 30, categories=["landscaping"])
+        only, _ = D.build_queries(cfg, 20, categories=["landscaping"])
         self.assertTrue(all("#!#landscaping|" in q for q in only))
 
     def test_finish_dedupes_filters_and_sorts_by_category(self):
@@ -345,6 +449,7 @@ class FleetSearch(DeskTest):
         self.assertEqual([r["Category"] for r in listing], ["Landscaping & tree", "Plumbing & HVAC"])
         self.assertEqual(listing[0]["Trucks"], "7")
         self.assertEqual(listing[0]["Town"], "Howell")
+        self.assertIn("Vehicles found", listing[0])
         self.assertEqual(D.load_profile(self.p, "shore-line-plumbing")["segment"], "plumbing-hvac")
         pay = D.table_payload(os.path.join(folder, "fleet_search.csv"), "Fleet search 2026-12-15")
         self.assertIn('"Category" SELECT(', pay["schema"])

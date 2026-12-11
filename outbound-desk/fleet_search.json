@@ -1,10 +1,10 @@
 {
- "_about": "The monthly fleet search. home is the dealership (approximate spot on Route 9 in Freehold; fix lat/lon if you like). Every town within radius_miles is searched for every term below. Terms are grouped by Outbound Desk category so results come back sorted. Add or remove towns and terms freely. Distances are straight-line, so a few towns near 30 miles may be in or out.",
+ "_about": "The monthly fleet search. home is the dealership (approximate spot on Route 9 in Freehold; fix lat/lon if you like). Every town within radius_miles is searched for every term below. Terms are grouped by Outbound Desk category so results come back sorted. Add or remove towns and terms freely. Distances are straight-line, so a few towns near 20 miles may be in or out.",
  "home": {
   "name": "Lester Glenn Chevrolet, Route 9, Freehold NJ",
   "lat": 40.2425,
   "lon": -74.295,
-  "radius_miles": 30
+  "radius_miles": 20
  },
  "categories": {
   "landscaping": [
