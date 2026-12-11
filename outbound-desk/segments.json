@@ -16,7 +16,8 @@
     "vehicles": "Silverado 2500HD/3500HD and Silverado Chassis Cab (dump body or landscape body)",
     "angle": "crews need trucks that can pull a loaded trailer every day and push snow in the winter",
     "hook": "how other landscapers set up a Chassis Cab with a landscape dump body so it works in spring and plows in winter",
-    "busy_season": "spring and summer; the best time to talk is late fall and winter"
+    "busy_season": "spring and summer; the best time to talk is late fall and winter",
+    "short": "Landscaping & tree"
   },
   "plumbing-hvac": {
     "label": "plumbing, heating and HVAC",
@@ -35,7 +36,8 @@
     "vehicles": "Express Cargo and BrightDrop vans, Silverado 2500HD with a service body",
     "angle": "a technician's van is the rolling stockroom, and every hour a van is down is a lost service call",
     "hook": "a shelving and ladder-rack upfit on an Express or BrightDrop van that holds a full day of parts",
-    "busy_season": "summer and winter peaks; spring and fall are easier"
+    "busy_season": "summer and winter peaks; spring and fall are easier",
+    "short": "Plumbing & HVAC"
   },
   "electrical": {
     "label": "electrical and low-voltage",
@@ -50,7 +52,8 @@
     "vehicles": "Express Cargo and BrightDrop vans, Silverado 2500HD with a service body",
     "angle": "techs need organized vans with room for conduit, wire and ladders",
     "hook": "a conduit carrier and bin-shelving upfit that ships ready to work",
-    "busy_season": "steady all year"
+    "busy_season": "steady all year",
+    "short": "Electrical & solar"
   },
   "construction": {
     "label": "general contracting and construction",
@@ -74,7 +77,8 @@
     "vehicles": "Silverado 1500/2500HD crew cabs and Silverado Chassis Cab (stake, dump or contractor body)",
     "angle": "crews and materials have to get to the job site together, and towing capacity matters",
     "hook": "a crew-cab Silverado HD or a Chassis Cab with a contractor body, so one truck carries the crew and the material",
-    "busy_season": "spring through fall; winter is planning season"
+    "busy_season": "spring through fall; winter is planning season",
+    "short": "Construction & contractors"
   },
   "cleaning-delivery": {
     "label": "cleaning, moving, delivery and courier",
@@ -94,7 +98,8 @@
     "vehicles": "Express Cargo and Passenger vans, BrightDrop electric vans",
     "angle": "lots of short stops every day, so fuel cost and cargo room add up fast",
     "hook": "what a BrightDrop electric van could save on fuel for routes that come back to the shop every night",
-    "busy_season": "steady all year"
+    "busy_season": "steady all year",
+    "short": "Cleaning / moving / delivery"
   },
   "professional": {
     "label": "accounting, real estate, insurance and other office businesses",
@@ -116,7 +121,8 @@
     "vehicles": "Equinox, Traverse, Tahoe and Suburban for staff and owners; Equinox EV and Blazer EV",
     "angle": "owners and staff drive to clients, so the business may be paying mileage or car allowances",
     "hook": "how a small company-car program compares to paying mileage, which their own accountant can check for them",
-    "busy_season": "for accountants, avoid January to April 15; everyone else is steady"
+    "busy_season": "for accountants, avoid January to April 15; everyone else is steady",
+    "short": "Office & services"
   },
   "retail": {
     "label": "retail owner (one person, not a business)",
@@ -125,7 +131,8 @@
     "vehicles": "a newer Silverado, Equinox, Traverse or Tahoe, whatever fits how they drive",
     "angle": "owners near the end of a lease or loan often can move into something newer for a payment close to what they have now",
     "hook": "a quick look at what their vehicle is worth today and what a newer one would look like",
-    "busy_season": "steady all year; lease ends and tax season are good times"
+    "busy_season": "steady all year; lease ends and tax season are good times",
+    "short": "Retail customer"
   },
   "other": {
     "label": "local business",
@@ -133,6 +140,7 @@
     "vehicles": "the Chevy truck, van or SUV that fits the work",
     "angle": "vehicles that keep the business moving",
     "hook": "a quick review of what they drive now and when it is due to be replaced",
-    "busy_season": "unknown: ask"
+    "busy_season": "unknown: ask",
+    "short": "Other"
   }
 }

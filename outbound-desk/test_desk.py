@@ -304,6 +304,62 @@ class Enrich(DeskTest):
         self.assertIn("USDOT 1234567", out)
 
 
+class FleetSearch(DeskTest):
+    def test_queries_cover_towns_in_radius_by_category(self):
+        cfg = D.read_json(D.FLEET_SEARCH)
+        lines, towns = D.build_queries(cfg, 30)
+        names = {t["name"] for t in towns}
+        self.assertIn("Howell", names)
+        self.assertNotIn("Barnegat", names)  # about 34 miles out
+        self.assertTrue(all(t["miles"] <= 30 for t in towns))
+        self.assertIn("landscaping company in Freehold Township, NJ #!#landscaping|Freehold Township", lines)
+        half1, _ = D.build_queries(cfg, 30, part="1/2")
+        half2, _ = D.build_queries(cfg, 30, part="2/2")
+        self.assertEqual(len(half1) + len(half2), len(lines))
+        only, _ = D.build_queries(cfg, 30, categories=["landscaping"])
+        self.assertTrue(all("#!#landscaping|" in q for q in only))
+
+    def test_finish_dedupes_filters_and_sorts_by_category(self):
+        self.CENSUS = [{"dot_number": "1234567", "legal_name": "GREEN ACRES LANDSCAPING LLC", "phy_city": "HOWELL",
+                        "phy_state": "NJ", "nbr_power_unit": "7", "driver_total": "9"}]
+        folder = os.path.join(self.dir, "fleet_search", "2026-12-15")
+        os.makedirs(folder)
+        head = "input_id,title,category,address,phone,emails,latitude,longitude,status,place_id,review_count,review_rating\n"
+        rows = ['landscaping|Howell,Green Acres Landscaping,Landscaper,"5 Main St, Howell, NJ 07731",(732) 555-0101,,'
+                '40.17,-74.19,Open,p1,40,4.8',
+                'landscaping|Jackson,Green Acres Landscaping,Landscaper,"5 Main St, Howell, NJ 07731",(732) 555-0101,,'
+                '40.17,-74.19,Open,p1,40,4.8',
+                'plumbing-hvac|Brick,Shore Line Plumbing,Plumber,"9 Bay Ave, Brick, NJ 08723",(732) 555-0111,'
+                'office@shoreline.example,40.06,-74.13,Open,p2,12,4.5',
+                'construction|Trenton,Old Builders,Contractor,"1 St, Philadelphia, PA",,,39.95,-75.16,Open,p3,,',
+                'construction|Howell,Closed Paving,Paving,"2 Rd, Howell, NJ 07731",,,40.17,-74.19,Permanently closed,p4,,']
+        with open(os.path.join(folder, "results.csv"), "w") as fh:
+            fh.write(head + "\n".join(rows) + "\n")
+        code, out = self.run_cmd("fleet-search", "finish", "--folder", folder, "--no-safer", "--at", "2026-12-15")
+        self.assertEqual(code, 0, out)
+        self.assertIn("Kept 2 businesses", out)
+        self.assertIn("1 duplicate", out)
+        self.assertIn("1 too far", out)
+        self.assertIn("1 closed", out)
+        listing = D.read_csv(os.path.join(folder, "fleet_search.csv"))
+        self.assertEqual([r["Category"] for r in listing], ["Landscaping & tree", "Plumbing & HVAC"])
+        self.assertEqual(listing[0]["Trucks"], "7")
+        self.assertEqual(listing[0]["Town"], "Howell")
+        self.assertEqual(D.load_profile(self.p, "shore-line-plumbing")["segment"], "plumbing-hvac")
+        pay = D.table_payload(os.path.join(folder, "fleet_search.csv"), "Fleet search 2026-12-15")
+        self.assertIn('"Category" SELECT(', pay["schema"])
+        self.assertIn("'Landscaping & tree':", pay["schema"])
+        code, out = self.run_cmd("fleet-search", "finish", "--folder", folder, "--no-safer")
+        self.assertIn("Kept 2", out)  # not worked yet, so still listed
+
+    def test_run_dry_run_prints_scraper_command(self):
+        code, out = self.run_cmd("fleet-search", "run", "--dry-run", "--part", "1/2", "--scraper", "./google-maps-scraper",
+                                 "--at", "2026-12-15")
+        self.assertEqual(code, 0, out)
+        self.assertIn("-input", out)
+        self.assertTrue(os.path.exists(os.path.join(self.dir, "fleet_search", "2026-12-15", "queries.txt")))
+
+
 class Notion(DeskTest):
     def test_payload_moves_prospect_and_keeps_touches(self):
         self.run_cmd("setup", "--notion", "active=a1", "archive=b2", "dnc=c3", "touches=d4", "page=e5")

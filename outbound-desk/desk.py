@@ -6,6 +6,8 @@ a daily to-do list, and an archive of every past prospect. Standard library only
   add       turn pasted text (CRM lead page, LinkedIn, Google Maps, an email...) into a customer profile.
             Run it again with the same --id to merge more pastes into the same profile.
   import    turn a lead list CSV (Google Maps scraper results.csv, /prospector leads.csv) into profiles
+  fleet-search run   the monthly fleet search in one go: Google Maps searches for fleet businesses in every
+            town within 30 miles, then import, USDOT truck lookup and a list sorted by category
   enrich    look each business up in free USDOT carrier data (trucks, drivers, last update), confirm on
             SAFER when python-safer is installed; runs on its own after every import
   note      add a line to a profile (for example recent news from /last30days)
@@ -592,12 +594,12 @@ IMPORT_COLS = {"company": ("title", "name", "company", "business"), "industry": 
                "name": ("who", "contact", "owner_name"), "city": ("city",)}
 
 
-def cmd_import(p, a, segments):
-    with open(a.file, newline="", encoding="utf-8-sig") as fh:
-        rows = list(csv.DictReader(fh))
+def import_rows(p, rows, source, segments, when, segment_for=None):
+    """Turn lead-list rows into profiles. Returns (made, merged, skipped, touched ids).
+    segment_for(row) can name the segment (the fleet search knows which search found each row)."""
     made = merged = skipped = 0
     touched = []
-    for r in rows[:a.limit] if a.limit else rows:
+    for r in rows:
         low = {k.strip().lower(): (v or "").strip() for k, v in r.items() if k}
         fields = {}
         for field, cols in IMPORT_COLS.items():
@@ -625,20 +627,200 @@ def cmd_import(p, a, segments):
             made += 1
         else:
             merged += 1
-        merge(prof, fields, notes, a.source, a.at or datetime.date.today().isoformat())
-        prof["segment"] = prof.get("segment_set_by_you") or detect_segment(prof, segments)
+        merge(prof, fields, notes, source, when)
+        hint = segment_for(r) if segment_for else None
+        prof["segment"] = prof.get("segment_set_by_you") or (hint if hint in segments else None) \
+            or detect_segment(prof, segments)
         if on_dnc(p, prof):
             prof["status"] = "do-not-contact"
         write_json(profile_path(p, pid), prof)
         touched.append(pid)
+    return made, merged, skipped, touched
+
+
+def enrich_many(p, ids, use_safer=True, quiet=False):
+    for pid in ids:
+        if not (load_profile(p, pid).get("fmcsa") or {}).get("checked"):
+            msg = enrich_profile(p, pid, use_safer=use_safer)
+            if not quiet:
+                print("  " + msg)
+
+
+def cmd_import(p, a, segments):
+    with open(a.file, newline="", encoding="utf-8-sig") as fh:
+        rows = list(csv.DictReader(fh))
+    made, merged, skipped, touched = import_rows(p, rows[:a.limit] if a.limit else rows, a.source, segments,
+                                                 a.at or datetime.date.today().isoformat())
     print("Imported %d new profiles, merged %d into existing ones, skipped %d rows with no business name." % (
         made, merged, skipped))
     if not a.no_enrich:
         print("Looking each one up in USDOT carrier data (about a second each)...")
-        for pid in touched:
-            if not (load_profile(p, pid).get("fmcsa") or {}).get("checked"):
-                print("  " + enrich_profile(p, pid, use_safer=not a.no_safer))
+        enrich_many(p, touched, use_safer=not a.no_safer)
     print("Next: desk.py show --id <id>, then plan the ones worth a sequence (no bulk plans: one at a time).")
+
+
+# ---------- the monthly fleet search ----------
+FLEET_SEARCH = os.path.join(HERE, "fleet_search.json")
+
+
+def miles(a_lat, a_lon, b_lat, b_lon):
+    import math
+    r = 3958.8
+    p1, p2 = math.radians(a_lat), math.radians(b_lat)
+    dp, dl = p2 - p1, math.radians(b_lon - a_lon)
+    h = math.sin(dp / 2) ** 2 + math.cos(p1) * math.cos(p2) * math.sin(dl / 2) ** 2
+    return 2 * r * math.asin(math.sqrt(h))
+
+
+def search_towns(cfg, radius):
+    home = cfg["home"]
+    out = []
+    for t in cfg["towns"]:
+        d = miles(home["lat"], home["lon"], t["lat"], t["lon"])
+        if d <= radius:
+            out.append(dict(t, miles=round(d, 1)))
+    return sorted(out, key=lambda t: t["miles"])
+
+
+def build_queries(cfg, radius, categories=None, part=None):
+    """One Google Maps search per business type per town, tagged '#!#segment|town' so every result
+    remembers which category and town found it. part='1/2' and '2/2' split the towns for two runs a month."""
+    towns = search_towns(cfg, radius)
+    if part:
+        k, n = (int(x) for x in part.split("/"))
+        towns = towns[k - 1::n]
+    lines = []
+    for seg, terms in cfg["categories"].items():
+        if categories and seg not in categories:
+            continue
+        for term in terms:
+            for t in towns:
+                lines.append("%s in %s, NJ #!#%s|%s" % (term, t["name"], seg, t["name"]))
+    return lines, towns
+
+
+def scraper_command(scraper, folder):
+    q, out = os.path.join(folder, "queries.txt"), os.path.join(folder, "results.csv")
+    return [scraper, "-input", q, "-results", out, "-depth", "1", "-email", "-exit-on-inactivity", "3m"]
+
+
+def cmd_fleet_start(p, a):
+    cfg = read_json(FLEET_SEARCH)
+    radius = a.radius or cfg["home"]["radius_miles"]
+    lines, towns = build_queries(cfg, radius, a.categories, a.part)
+    folder = os.path.join(p["base"], "fleet_search", a.at or datetime.date.today().isoformat())
+    os.makedirs(folder, exist_ok=True)
+    with open(os.path.join(folder, "queries.txt"), "w", encoding="utf-8") as fh:
+        fh.write("\n".join(lines) + "\n")
+    print("Fleet search: %d searches (%d business types x %d towns within %s miles of %s)." % (
+        len(lines), len(lines) // max(1, len(towns)), len(towns), radius, cfg["home"]["name"]))
+    print("Saved %s" % os.path.join(folder, "queries.txt"))
+    print("Rough time: %d to %d minutes on a home computer." % (len(lines) * 8 // 60, len(lines) * 20 // 60))
+    return folder
+
+
+def cmd_fleet_run(p, a, segments):
+    folder = cmd_fleet_start(p, a)
+    cmd = scraper_command(a.scraper or "google-maps-scraper", folder)
+    if a.dry_run:
+        print("Would run: " + " ".join(cmd))
+        return
+    import subprocess
+    print("Running the Google Maps scraper. Leave this window open; it stops on its own.")
+    try:
+        subprocess.run(cmd, check=True)
+    except (OSError, subprocess.CalledProcessError) as e:
+        raise DeskError("The scraper didn't finish (%s). Its results so far are in %s; run "
+                        "desk.py fleet-search finish --folder %s when you're ready." % (e, folder, folder))
+    a.folder = folder
+    cmd_fleet_finish(p, a, segments)
+
+
+def _recently_worked(p, days=180):
+    cutoff = (datetime.date.today() - datetime.timedelta(days=days)).isoformat()
+    ids = {r["id"] for r in read_csv(p["active"])}
+    ids |= {r["id"] for r in read_csv(p["archive"]) if (r.get("ended") or "") >= cutoff}
+    return ids
+
+
+def cmd_fleet_finish(p, a, segments):
+    cfg = read_json(FLEET_SEARCH)
+    folder = a.folder
+    results = os.path.join(folder, "results.csv")
+    if not os.path.exists(results):
+        raise DeskError("No results.csv in %s yet." % folder)
+    with open(results, newline="", encoding="utf-8-sig") as fh:
+        rows = list(csv.DictReader(fh))
+    home, radius = cfg["home"], a.radius or cfg["home"]["radius_miles"]
+    seen, keep, why_out = set(), [], {"duplicate": 0, "too far": 0, "closed": 0, "worked recently": 0,
+                                     "do not contact": 0}
+    busy = _recently_worked(p)
+    for r in rows:
+        key = r.get("place_id") or r.get("cid") or slug((r.get("title") or "") + (r.get("phone") or ""))
+        if not r.get("title") or key in seen:
+            why_out["duplicate"] += 1
+            continue
+        seen.add(key)
+        if "closed" in (r.get("status") or "").lower():
+            why_out["closed"] += 1
+            continue
+        try:
+            if miles(home["lat"], home["lon"], float(r["latitude"]), float(r["longitude"])) > radius + 2:
+                why_out["too far"] += 1
+                continue
+        except (KeyError, TypeError, ValueError):
+            pass
+        pid = slug(r["title"])[:60].strip("-")
+        if pid in busy:
+            why_out["worked recently"] += 1
+            continue
+        if on_dnc(p, {"email": (EMAIL_RE.search(r.get("emails") or "") or [None])[0] if r.get("emails") else None,
+                      "phone": r.get("phone")}):
+            why_out["do not contact"] += 1
+            continue
+        keep.append(r)
+
+    def seg_of(r):
+        return (r.get("input_id") or "").split("|")[0] or None
+    when = a.at or datetime.date.today().isoformat()
+    made, merged, skipped, touched = import_rows(p, keep, "Fleet search %s" % when, segments, when, seg_of)
+    print("Kept %d businesses (%d new, %d already known). Left out: %s." % (
+        len(touched), made, merged, ", ".join("%d %s" % (n, k) for k, n in why_out.items() if n) or "none"))
+    if not a.no_enrich:
+        print("Looking each one up in USDOT carrier data...")
+        enrich_many(p, touched, use_safer=not a.no_safer, quiet=True)
+    labels = {k: v.get("short", v["label"]) for k, v in segments.items() if not k.startswith("_")}
+    cols = ["Business", "Category", "Town", "Miles", "Phone", "Email", "Website", "DOT number", "Trucks", "Drivers",
+            "Google rating", "Reviews", "Desk ID"]
+    out = []
+    for r, pid in zip([r for r in keep if r.get("title")], touched):
+        prof = load_profile(p, pid)
+        fm = prof.get("fmcsa") or {}
+        try:
+            dist = round(miles(home["lat"], home["lon"], float(r["latitude"]), float(r["longitude"])), 1)
+        except (KeyError, TypeError, ValueError):
+            dist = ""
+        out.append({"Business": prof.get("company"), "Category": labels.get(prof["segment"], prof["segment"]),
+                    "Town": (r.get("input_id") or "|").split("|")[-1] or prof.get("city") or "", "Miles": dist,
+                    "Phone": prof.get("phone") or "", "Email": prof.get("email") or "",
+                    "Website": prof.get("website") or "", "DOT number": fm.get("dot_number") or "",
+                    "Trucks": fm.get("power_units") if fm.get("power_units") is not None else "",
+                    "Drivers": fm.get("drivers") if fm.get("drivers") is not None else "",
+                    "Google rating": r.get("review_rating") or "", "Reviews": r.get("review_count") or "",
+                    "Desk ID": pid})
+    out.sort(key=lambda x: (x["Category"], -(x["Trucks"] or 0) if x["Trucks"] != "" else 1, x["Miles"] or 99))
+    combined = os.path.join(folder, "fleet_search.csv")
+    write_csv(combined, cols, out)
+    counts = {}
+    for row in out:
+        counts[row["Category"]] = counts.get(row["Category"], 0) + 1
+    print("By category:")
+    for cat, n in sorted(counts.items(), key=lambda kv: -kv[1]):
+        trucks = sum(1 for row in out if row["Category"] == cat and row["Trucks"] not in ("", 0))
+        print("  %-55s %4d businesses, %d with DOT-registered trucks" % (cat, n, trucks))
+    print("Saved %s" % combined)
+    print('Next: desk.py table --file %s --name "Fleet search %s" (a Notion table with a board by category).'
+          % (combined, when))
 
 
 # ---------- enrichment: USDOT carrier data ----------
@@ -1084,16 +1266,24 @@ SKIP_COLS = {"popular_times", "images", "user_reviews", "user_reviews_extended",
 MAX_COLS = 25
 
 
+SELECT_COLORS = ("blue", "green", "orange", "purple", "yellow", "pink", "brown", "red", "gray", "default")
+
+
 def _col_type(name, values):
     n = name.lower()
     vals = [v for v in values if v]
+    opts = sorted(set(vals))
+    if n in ("category", "segment", "town") and 0 < len(opts) <= 100:
+        return "SELECT(%s)" % ", ".join("'%s':%s" % (o.replace("'", "").replace(",", ""),
+                                                     SELECT_COLORS[i % len(SELECT_COLORS)])
+                                        for i, o in enumerate(opts))
     if "email" in n:
         return "EMAIL"
     if "phone" in n or n in ("tel", "mobile", "cell"):
         return "PHONE_NUMBER"
     if n in ("website", "link", "url", "linkedin", "reviews_link") or n.endswith("_url"):
         return "URL"
-    if vals and all(re.match(r"^-?\d+(\.\d+)?$", v) for v in vals):
+    if vals and "number" not in n and all(re.match(r"^-?\d+(\.\d+)?$", v) for v in vals):
         return "NUMBER"
     return "RICH_TEXT"
 
@@ -1123,6 +1313,8 @@ def table_payload(path, name, limit=None):
                 continue
             if types[c] == "NUMBER":
                 props[prop(c)] = float(v) if "." in v else int(v)
+            elif types[c].startswith("SELECT"):
+                props[prop(c)] = v.replace("'", "").replace(",", "")
             elif types[c] == "EMAIL":
                 em = EMAIL_RE.search(v)
                 if em:
@@ -1173,6 +1365,25 @@ def main(argv=None):
     s.add_argument("--source", default="lead list")
     s.add_argument("--limit", type=int)
     s.add_argument("--at")
+    fs = sub.add_parser("fleet-search", help="the once- or twice-a-month search for fleet businesses")
+    fsub = fs.add_subparsers(dest="fleet_cmd", required=True)
+    for name in ("run", "start"):
+        f = fsub.add_parser(name)
+        f.add_argument("--radius", type=float, help="miles from the dealership (default in fleet_search.json)")
+        f.add_argument("--categories", nargs="+", help="only these segments, e.g. landscaping construction")
+        f.add_argument("--part", help="1/2 or 2/2: split the towns across two runs a month")
+        f.add_argument("--at")
+        if name == "run":
+            f.add_argument("--scraper", help="path to the google-maps-scraper program")
+            f.add_argument("--dry-run", action="store_true")
+            f.add_argument("--no-enrich", action="store_true")
+            f.add_argument("--no-safer", action="store_true")
+    f = fsub.add_parser("finish")
+    f.add_argument("--folder", required=True, help="the closer/fleet_search/<date> folder")
+    f.add_argument("--radius", type=float)
+    f.add_argument("--no-enrich", action="store_true")
+    f.add_argument("--no-safer", action="store_true")
+    f.add_argument("--at")
     s = sub.add_parser("enrich")
     s.add_argument("--id", help="one profile; leave out to look up every profile not checked yet")
     s.add_argument("--refresh", action="store_true", help="look up again even if checked before")
@@ -1236,7 +1447,9 @@ def main(argv=None):
     try:
         {"setup": lambda: cmd_setup(p, a), "add": lambda: cmd_add(p, a, segments),
          "consent": lambda: cmd_consent(p, a), "import": lambda: cmd_import(p, a, segments),
-         "enrich": lambda: cmd_enrich(p, a), "note": lambda: cmd_note(p, a), "show": lambda: cmd_show(p, a),
+         "enrich": lambda: cmd_enrich(p, a),
+         "fleet-search": lambda: {"run": lambda: cmd_fleet_run(p, a, segments), "start": lambda: cmd_fleet_start(p, a),
+                                  "finish": lambda: cmd_fleet_finish(p, a, segments)}[a.fleet_cmd](), "note": lambda: cmd_note(p, a), "show": lambda: cmd_show(p, a),
          "plan": lambda: cmd_plan(p, a, segments), "due": lambda: cmd_due(p, a), "next": lambda: cmd_next(p, a),
          "done": lambda: cmd_done(p, a), "skip": lambda: cmd_skip(p, a), "reply": lambda: cmd_reply(p, a),
          "archive": lambda: cmd_archive(p, a), "list": lambda: cmd_list(p, a),

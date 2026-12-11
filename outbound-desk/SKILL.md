@@ -44,6 +44,8 @@ python3 "${CLAUDE_SKILL_DIR}/desk.py" notion
 python3 "${CLAUDE_SKILL_DIR}/desk.py" table --file results.csv --name "Landscapers, Freehold, Dec 2026"
 python3 "${CLAUDE_SKILL_DIR}/desk.py" import --file results.csv --source "Google Maps scraper"
 python3 "${CLAUDE_SKILL_DIR}/desk.py" consent --id <id> --email-status safe
+python3 "${CLAUDE_SKILL_DIR}/desk.py" fleet-search run --part 1/2 --scraper ~/google-maps-scraper
+python3 "${CLAUDE_SKILL_DIR}/desk.py" fleet-search finish --folder closer/fleet_search/2026-12-15
 python3 "${CLAUDE_SKILL_DIR}/desk.py" enrich --id <id>
 python3 "${CLAUDE_SKILL_DIR}/desk.py" note --id <id> --source last30days --text "<one true, recent line>"
 ```
@@ -149,6 +151,20 @@ python3 "${CLAUDE_SKILL_DIR}/desk.py" note --id <id> --source last30days --text 
     columns were left out (photos, review dumps and other blobs). When a plugin offers to write to a
     Google Sheet, choose its CSV output instead and bring it here. To start sequences from that list,
     `desk.py import` the same CSV and plan the best ones one at a time.
+
+14. **The fleet search, once or twice a month, in one go.** `desk.py fleet-search run` does it all:
+    it writes one Google Maps search per business type per town (`fleet_search.json`: every town within
+    30 miles of the dealership on Route 9 in Freehold, and the business types that run work vehicles,
+    grouped by category), runs the `google-maps-scraper` program, then keeps each business once, drops
+    closed ones, ones too far away, anyone on Do Not Contact and anyone worked in the last 180 days,
+    imports them, looks each one up in USDOT data, and writes `closer/fleet_search/<date>/fleet_search.csv`
+    sorted by category (most trucks first). The full search is about 1,800 Google Maps searches, which
+    takes hours, so for twice a month use `--part 1/2` on the first run and `--part 2/2` on the second:
+    each covers half the towns. `--categories landscaping construction` narrows it. It runs on the
+    user's own computer (the scraper needs it); if the scraper stops early, `fleet-search finish
+    --folder <that folder>` picks up from its results. Afterwards: put `fleet_search.csv` in Notion as
+    its own database named "Fleet search <date>" (step 13), add a board view grouped by Category, and tell
+    the user the counts per category. The user picks who gets a sequence; never plan them in bulk.
 
 ## Works with the user's other plugins
 
