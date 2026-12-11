@@ -7,9 +7,9 @@
   "radius_miles": 20
  },
  "batch": {
-  "new_per_week": 20,
+  "new_per_week": 60,
   "part_split": 4,
-  "_about": "How big each weekly run is. Run one quarter of the towns a week (--part 1/4, 2/4, 3/4, 4/4), so every town is searched once a month: about 77 Google searches a week and about 306 a month, under the free monthly allowance. Of what comes back, only new_per_week businesses are marked This week to start a sequence (7 touches over 21 days each), which keeps you at roughly 20 to 25 touches a workday once three weeks of batches overlap. Raise it to 25 or 30 once you're keeping up; lower it in busy months. The rest are marked Later and stay in that week's fleet_search.csv."
+  "_about": "How big each weekly run is. Run one quarter of the towns a week (--part 1/4, 2/4, 3/4, 4/4), so every town is searched once a month. Each search reads up to 3 pages (60 businesses); a second or third page is only fetched when Google has more, so a full month uses most of the free allowance and stops at monthly_cap. Of what comes back, only new_per_week businesses are marked This week to start a sequence (7 touches over 21 days each). Daily touch load once three weekly batches overlap is about new_per_week x 7 / 6 workdays: 20 a week is about 23 a day, 60 is about 70, 100 is about 115, 250 (about 1,000 a month) is about 290. Change it any time, or use --take N for one run. The rest are marked Later and stay in that week's fleet_search.csv."
  },
  "categories": {
   "landscaping": [
@@ -441,7 +441,7 @@
  },
  "google_places": {
   "monthly_cap": 900,
-  "pages_per_search": 1,
+  "pages_per_search": 3,
   "_about": "Google's official Places API (New) Text Search. Searches that return phone and website bill as Text Search Enterprise, which has a monthly free allowance (about 1,000 a month as of Dec 2026; check https://developers.google.com/maps/billing-and-pricing/pricing). The desk counts its own calls per month in closer/places_usage.json and stops at monthly_cap. One search per category per town: 6 categories x 51 towns = 306 for the whole area."
  },
  "usdot": {
