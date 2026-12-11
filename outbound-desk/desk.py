@@ -61,11 +61,16 @@ SEQUENCE = os.path.join(HERE, "sequence.json")
 ACTIVE_COLS = ["id", "name", "company", "segment", "email", "phone", "started", "steps_done", "total_steps",
                "next_step", "next_channel", "next_due", "status"]
 ARCHIVE_COLS = ["id", "name", "company", "segment", "email", "phone", "started", "ended", "steps_done",
-                "total_steps", "outcome", "recontact", "note"]
+                "total_steps", "outcome", "recontact", "note", "round"]
 DNC_COLS = ["email", "phone", "name", "company", "date", "said"]
 OUTCOMES = ("completed-no-reply", "not-interested", "opted-out", "appointment-set", "sold", "bad-data",
             "recontact-later", "handed-off")
 NEEDS_YES = ("email", "text", "linkedin")
+REFOLLOW_DAYS = 90  # fleet: no reply after a sequence -> a short re-follow-up sequence every 3 months
+TIER_ORDER = {"A": 0, "B": 1, "Van": 2, "C": 3}
+GROW_RE = re.compile(r"(?i)\b(now hiring|we'?re hiring|we are hiring|hiring (?:drivers|technicians|techs|crew|"
+                     r"laborers|foremen|installers|plumbers|electricians)|help wanted|join our (?:team|crew)|"
+                     r"new location|second location|now open in|grand opening|expanding (?:to|into|our))\b")
 
 PROFILE_FIELDS = ("name", "title", "company", "industry", "email", "phone", "mobile", "website", "linkedin",
                   "address", "city", "fleet_size", "current_vehicles", "interest", "timeline", "lead_source",
@@ -530,11 +535,11 @@ def has_need(prof, need):
     return bool(prof.get(need))
 
 
-def build_plan(prof, segments, template, s, start, offer=None):
+def build_plan(prof, segments, template, s, start, offer=None, which=None):
     seg = segments.get(prof.get("segment") or "other", segments["other"])
     fields = fill_fields(prof, seg, s, offer, start)
     steps, n = [], 0
-    for t in template[seg.get("sequence", "steps")]:
+    for t in template[which or seg.get("sequence", "steps")]:
         if not has_need(prof, t["needs"]):
             continue
         n += 1
@@ -587,6 +592,8 @@ def archive(p, pid, outcome, when, note="", recontact=""):
         if st["status"] == "pending":
             st["status"] = "cancelled"
     seq.update(status="archived", outcome=outcome, ended=when)
+    if outcome == "completed-no-reply" and not recontact and prof.get("segment") != "retail":
+        recontact = (datetime.date.fromisoformat(when[:10]) + datetime.timedelta(days=REFOLLOW_DAYS)).isoformat()
     write_json(os.path.join(p["sequences"], pid + ".json"), seq)
     prof["status"] = "archived"
     write_json(profile_path(p, pid), prof)
@@ -595,9 +602,52 @@ def archive(p, pid, outcome, when, note="", recontact=""):
     rows.append({"id": pid, "name": prof.get("name"), "company": prof.get("company"), "segment": prof.get("segment"),
                  "email": prof.get("email"), "phone": prof.get("phone") or prof.get("mobile"), "started": seq["start"],
                  "ended": when, "steps_done": sum(1 for s in seq["steps"] if s["status"] == "done"),
-                 "total_steps": len(seq["steps"]), "outcome": outcome, "recontact": recontact, "note": note})
+                 "total_steps": len(seq["steps"]), "outcome": outcome, "recontact": recontact, "note": note,
+                 "round": seq.get("round", 1)})
     write_csv(p["archive"], ARCHIVE_COLS, rows)
-    return "%s moved to the archive (%s)." % (prof.get("name") or pid, outcome)
+    return "%s moved to the archive (%s)%s." % (prof.get("name") or pid, outcome,
+                                               ("; re-follow-up on %s" % recontact) if recontact else "")
+
+
+def latest_archive(p):
+    """The newest archive row for each prospect."""
+    out = {}
+    for r in read_csv(p["archive"]):
+        if r["id"] not in out or (r.get("ended") or "") >= (out[r["id"]].get("ended") or ""):
+            out[r["id"]] = r
+    return out
+
+
+def refollow_due(p, today):
+    """Fleet prospects whose 3-month re-follow-up date has come, with no sequence running and no stop."""
+    due = []
+    for pid, r in latest_archive(p).items():
+        if r.get("outcome") != "completed-no-reply" or not r.get("recontact") or r["recontact"] > today:
+            continue
+        prof = read_json(profile_path(p, pid))
+        if not prof or prof.get("status") == "active" or on_dnc(p, prof):
+            continue
+        due.append(r)
+    return sorted(due, key=lambda r: r["recontact"])
+
+
+def fleet_tier(prof):
+    """A = 5+ vehicles or growing, B = 2 to 4, C = 1, Van = count unknown (no DOT number, nothing proven).
+    The count is the larger of the trucks under their DOT number and the vehicles we can prove."""
+    fm = prof.get("fmcsa") or {}
+    units = fm.get("power_units") if fm.get("match") in ("sure", "likely") else None
+    proven = len(all_vehicles(prof))
+    count = max(units or 0, proven) or None
+    grow = prof.get("growth") or []
+    if grow:
+        return "A", "growing: " + "; ".join(g["why"] for g in grow)
+    if count is None:
+        return "Van", "vehicle count unknown (no DOT number, nothing proven yet): ask on the first call"
+    if count >= 5:
+        return "A", "%d vehicles" % count
+    if count >= 2:
+        return "B", "%d vehicles" % count
+    return "C", "1 vehicle"
 
 
 # ---------- commands ----------
@@ -954,7 +1004,33 @@ def _recently_worked(p, days=180):
     cutoff = (datetime.date.today() - datetime.timedelta(days=days)).isoformat()
     ids = {r["id"] for r in read_csv(p["active"])}
     ids |= {r["id"] for r in read_csv(p["archive"]) if (r.get("ended") or "") >= cutoff}
+    ids |= {pid for pid, r in latest_archive(p).items() if r.get("recontact")}  # on the 3-month track already
     return ids
+
+
+def batch_rank(x):
+    trucks = x["Trucks"] if isinstance(x["Trucks"], (int, float)) else 0
+    return (TIER_ORDER.get(x["Tier"], 9), 0 if x["Vehicles found"] else 1, -trucks, 0 if x["Phone"] else 1,
+            0 if x["Email"] else 1, x["Miles"] if isinstance(x["Miles"], (int, float)) else 99)
+
+
+def pick_batch(out, cfg, take=None):
+    """Mark each row's Batch: This week or Later. new_per_week rows start this week: c_slots of them are
+    one-truck (C) businesses, the rest A, then B, then Van, best first. Slots one group can't fill go
+    to the other. --take N scales both shares (--take 60 with 150/25 keeps 10 for C)."""
+    batch = cfg.get("batch") or {}
+    take = take if take is not None else batch.get("new_per_week", 150)
+    c_slots = round(take * batch.get("c_slots", 25) / max(1, batch.get("new_per_week", 150)))
+    ranked = sorted(out, key=batch_rank)
+    big = [r for r in ranked if r["Tier"] != "C"]
+    small = [r for r in ranked if r["Tier"] == "C"]
+    n_small = min(len(small), c_slots)
+    n_big = min(len(big), take - n_small)
+    n_small = min(len(small), take - n_big)
+    chosen = {id(r) for r in big[:n_big] + small[:n_small]}
+    for row in out:
+        row["Batch"] = "This week" if id(row) in chosen else "Later"
+    return take, c_slots
 
 
 def cmd_fleet_finish(p, a, segments):
@@ -1009,7 +1085,7 @@ def cmd_fleet_finish(p, a, segments):
         print("Looking each one up in USDOT carrier data, inspection records and their website for vehicles...")
         enrich_many(p, touched, use_safer=not a.no_safer, quiet=True)
     labels = {k: v.get("short", v["label"]) for k, v in segments.items() if not k.startswith("_")}
-    cols = ["Business", "Category", "Town", "Miles", "Phone", "Email", "Website", "DOT number", "Trucks", "Drivers",
+    cols = ["Business", "Tier", "Tier why", "Category", "Town", "Miles", "Phone", "Email", "Website", "DOT number", "Trucks", "Drivers",
             "Vehicles found", "Chevy comparable", "Vehicle proof", "Google rating", "Reviews", "Desk ID"]
     out = []
     for r, pid in zip([r for r in keep if r.get("title")], touched):
@@ -1020,7 +1096,8 @@ def cmd_fleet_finish(p, a, segments):
             dist = round(miles(home["lat"], home["lon"], float(r["latitude"]), float(r["longitude"])), 1)
         except (KeyError, TypeError, ValueError):
             dist = ""
-        out.append({"Business": prof.get("company"), "Category": labels.get(prof["segment"], prof["segment"]),
+        tier, tier_why = fleet_tier(prof)
+        out.append({"Business": prof.get("company"), "Tier": tier, "Tier why": tier_why, "Category": labels.get(prof["segment"], prof["segment"]),
                     "Town": (r.get("input_id") or "|").split("|")[-1] or prof.get("city") or "", "Miles": dist,
                     "Phone": prof.get("phone") or "", "Email": prof.get("email") or "",
                     "Website": prof.get("website") or "", "DOT number": fm.get("dot_number") or "",
@@ -1029,17 +1106,9 @@ def cmd_fleet_finish(p, a, segments):
                     "Vehicles found": found, "Chevy comparable": chevy, "Vehicle proof": proof,
                     "Google rating": r.get("review_rating") or "", "Reviews": r.get("review_count") or "",
                     "Desk ID": pid})
-    # The weekly batch: only so many new businesses start a sequence each week (fleet_search.json
-    # "batch"), so the touches stay workable. Best first: proven vehicles, then most trucks, then a way
-    # to reach them, then closest. The rest wait for next week ("Later") instead of being lost.
-    take = a.take if getattr(a, "take", None) is not None else (cfg.get("batch") or {}).get("new_per_week", 20)
-
-    def rank(x):
-        trucks = x["Trucks"] if isinstance(x["Trucks"], (int, float)) else 0
-        return (0 if x["Vehicles found"] else 1, -trucks, 0 if x["Phone"] else 1, 0 if x["Email"] else 1,
-                x["Miles"] if isinstance(x["Miles"], (int, float)) else 99)
-    for i, row in enumerate(sorted(out, key=rank)):
-        row["Batch"] = "This week" if i < take else "Later"
+    # The weekly batch: see pick_batch. The rest wait as "Later" instead of being lost.
+    take, c_slots = pick_batch(out, cfg, getattr(a, "take", None))
+    rank = batch_rank
     cols.insert(0, "Batch")
     out.sort(key=lambda x: (x["Batch"] != "This week", x["Category"], rank(x)))
     combined = os.path.join(folder, "fleet_search.csv")
@@ -1055,10 +1124,14 @@ def cmd_fleet_finish(p, a, segments):
             cat, n, trucks, seen))
     print("Saved %s" % combined)
     now = [row for row in out if row["Batch"] == "This week"]
-    print("This week's batch: %d to start (the best %d by proof, trucks and contact info); %d marked Later."
-          % (len(now), take, len(out) - len(now)))
+    print("This week's batch: %d to start (up to %d A/B/Van, A first, and %d C); %d marked Later."
+          % (len(now), take - c_slots, c_slots, len(out) - len(now)))
+    tiers = {}
     for row in now:
-        print("  %-40s %-28s %s" % (row["Business"], row["Category"], row["Desk ID"]))
+        tiers[row["Tier"]] = tiers.get(row["Tier"], 0) + 1
+    print("  " + ", ".join("%s: %d" % (t, tiers[t]) for t in sorted(tiers, key=lambda t: TIER_ORDER.get(t, 9))))
+    for row in now:
+        print("  %-4s %-40s %-28s %s" % (row["Tier"], row["Business"], row["Category"], row["Desk ID"]))
     print('Next: desk.py table --file %s --name "Fleet search %s" (a Notion table with a board by category).'
           % (combined, when))
 
@@ -1277,7 +1350,8 @@ def http_text(url, timeout=12, limit=400000):
         return resp.read(limit).decode("utf-8", "replace")
 
 
-def website_vehicles(url, rules=None):
+def website_vehicles(url, rules=None, growth=None):
+    """Vehicles named on their website. Pass a list as growth to collect hiring / new-location lines too."""
     if not url:
         return []
     url = url if re.match(r"https?://", url) else "https://" + url
@@ -1285,6 +1359,11 @@ def website_vehicles(url, rules=None):
     text = re.sub(r"(?is)<(script|style)[^>]*>.*?</\1>", " ", html)
     text = re.sub(r"<[^>]+>", " ", text)
     text = re.sub(r"&nbsp;|&#160;", " ", text)
+    if growth is not None:
+        m = GROW_RE.search(text)
+        if m:
+            bit = re.sub(r"\s+", " ", text[max(0, m.start() - 60):m.end() + 60]).strip()
+            growth.append({"why": 'website says "%s"' % bit, "source": url})
     return [dict(v, proof='%s says: "%s"' % (url, v["proof"])) for v in scan_text(text, "their website", rules)]
 
 
@@ -1306,7 +1385,7 @@ def all_vehicles(prof):
     return out
 
 
-def find_vehicles(prof):
+def find_vehicles(prof, growth=None):
     """Look up FMCSA inspections (if there is a DOT number) and the website. Returns (vehicles, problems)."""
     rules, found, problems = chevy_rules(), [], []
     dot = (prof.get("fmcsa") or {}).get("dot_number")
@@ -1317,7 +1396,7 @@ def find_vehicles(prof):
             problems.append("inspection lookup failed (%s)" % e.__class__.__name__)
     if prof.get("website"):
         try:
-            found += website_vehicles(prof["website"], rules)
+            found += website_vehicles(prof["website"], rules, growth)
         except Exception as e:
             problems.append("website not readable (%s)" % e.__class__.__name__)
     return found, problems
@@ -1363,12 +1442,21 @@ def enrich_profile(p, pid, use_safer=True, when=None):
                         hit[k] = snap[k]
             elif why:
                 extra = "; " + why
+        before = (prof.get("fmcsa") or {}).get("power_units")
+        if before is not None and hit.get("power_units") is not None and hit["power_units"] > before:
+            prof["dot_growth"] = {"why": "DOT trucks went from %s to %s" % (before, hit["power_units"]),
+                                  "date": when}
         prof["fmcsa"] = hit
         if hit["power_units"] and not prof.get("fleet_size"):
             prof["fleet_size"] = str(hit["power_units"])
         msg = "%s: USDOT %s (%s match), %s power units, %s drivers, last updated %s%s" % (
             pid, hit["dot_number"], hit["match"], hit["power_units"], hit["drivers"], hit["last_update"] or "?", extra)
-    found, problems = find_vehicles(prof)
+    growth = []
+    found, problems = find_vehicles(prof, growth)
+    dg = prof.get("dot_growth")
+    if dg and dg.get("date", "") >= (datetime.date.fromisoformat(when[:10]) - datetime.timedelta(days=365)).isoformat():
+        growth.insert(0, dg)
+    prof["growth"] = growth
     prof["vehicles"] = found
     prof["vehicles_checked"] = when
     write_json(profile_path(p, pid), prof)
@@ -1446,7 +1534,11 @@ def cmd_plan(p, a, segments):
         raise DeskError("%s already has a sequence running. Use --replace to rebuild the steps you haven't done." % a.id)
     start = datetime.date.fromisoformat(a.start) if a.start else datetime.date.today()
     s = settings(p)
-    steps = build_plan(prof, segments, read_json(SEQUENCE), s, start, a.offer)
+    refollow = getattr(a, "refollow", False)
+    if refollow and (old is None or old["status"] != "archived"):
+        raise DeskError("%s has no finished sequence to follow up on." % a.id)
+    steps = build_plan(prof, segments, read_json(SEQUENCE), s, start, a.offer,
+                       "refollow_steps" if refollow else None)
     if not steps:
         raise DeskError("No steps: the profile needs at least an email or a phone number.")
     if old and old["status"] == "active":
@@ -1454,13 +1546,17 @@ def cmd_plan(p, a, segments):
         steps = done + [st for st in steps if st["day"] > max([d["day"] for d in done] or [-1])]
         for i, st in enumerate(steps, 1):
             st["n"] = i
+    if refollow:  # keep the earlier round's history
+        write_json(os.path.join(p["sequences"], "%s.round%d.json" % (a.id, old.get("round", 1))), old)
+    rnd = (old.get("round", 1) + 1) if refollow else (old.get("round", 1) if old and old["status"] == "active" else 1)
     seq = {"id": a.id, "start": start.isoformat(), "status": "active", "outcome": None, "ended": None,
-           "segment": prof["segment"], "steps": steps, "log": []}
+           "segment": prof["segment"], "steps": steps, "log": [], "round": rnd}
     write_json(seq_path, seq)
     prof["status"] = "active"
     write_json(profile_path(p, a.id), prof)
     save_active(p, prof, seq)
-    print("Sequence for %s (%s), %d steps:" % (prof.get("name") or a.id, segments[prof["segment"]]["label"], len(steps)))
+    print("%s for %s (%s), %d steps:" % ("Re-follow-up (round %d)" % rnd if refollow else "Sequence",
+                                         prof.get("name") or a.id, segments[prof["segment"]]["label"], len(steps)))
     for st in steps:
         print("  %d. %s  %-8s %s%s" % (st["n"], st["due"], st["channel"], st["purpose"],
                                        ("  [fill: %s]" % ", ".join(st["missing"])) if st["missing"] else ""))
@@ -1494,6 +1590,11 @@ def cmd_due(p, a):
         for r in items:
             print("  %-22s %-28s step %s/%s %-8s %s" % (r["id"], (r["company"] or "")[:28], r["next_step"] or "-",
                                                      r["total_steps"], r["next_channel"], r["next_due"]))
+    back = refollow_due(p, today)
+    print("RE-FOLLOW-UP DUE (3 months since their last sequence) (%d)" % len(back))
+    for r in back:
+        print("  %-22s %-28s round %s ended %s  -> desk.py plan --id %s --refollow" % (
+            r["id"], (r["company"] or "")[:28], int(r.get("round") or 1) + 1, r["ended"], r["id"]))
     print("%d past prospects in the archive." % len(read_csv(p["archive"])))
 
 
@@ -1650,16 +1751,18 @@ def touches(p):
     for f in sorted(os.listdir(folder)) if os.path.isdir(folder) else []:
         seq = read_json(os.path.join(folder, f))
         pid = seq["id"]
+        rnd = seq.get("round", 1)
+        tag = "%s#" % pid if rnd == 1 else "%s#r%d-" % (pid, rnd)
         for st in seq["steps"]:
             if st["status"] in ("done", "skipped"):
-                out.append({"key": "%s#%d" % (pid, st["n"]), "desk_id": pid, "archived": seq["status"] == "archived",
+                out.append({"key": "%s%d" % (tag, st["n"]), "desk_id": pid, "archived": seq["status"] == "archived",
                             "props": {"Touch": "%s, step %d: %s" % (pid, st["n"], st["purpose"]),
                                       "Step": st["n"], "Channel": st["channel"],
                                       "Result": st["result"] or ("skipped" if st["status"] == "skipped" else "sent"),
                                       "Subject": st["subject"] or "", "Message": (st["body"] or "")[:1900]},
                             "date": st["done_at"]})
         for i, r in enumerate(seq.get("log", []), 1):
-            out.append({"key": "%s#in%d" % (pid, i), "desk_id": pid, "archived": seq["status"] == "archived",
+            out.append({"key": "%sin%d" % (tag, i), "desk_id": pid, "archived": seq["status"] == "archived",
                         "props": {"Touch": "%s replied" % pid, "Channel": "reply in", "Result": "their reply",
                                   "Message": r["text"][:1900]}, "date": r["date"]})
     for t in out:
@@ -1691,12 +1794,21 @@ def notion_payload(p):
                           "Vehicle proof": proof[:1900]})
         if prof.get("recent_news"):
             props["Recent news"] = prof["recent_news"]["text"][:1900]
+        if prof.get("segment") != "retail":
+            props["Tier"], props["Tier why"] = fleet_tier(prof)
+            props["Tier why"] = props["Tier why"][:1900]
+        seq = read_json(os.path.join(p["sequences"], r["id"] + ".json"), {}) or {}
+        props["Round"] = seq.get("round", 1)
         active.append(props)
     archive = []
     for r in read_csv(p["archive"]):
         props = {"Name": r["name"] or r["id"], "Desk ID": r["id"], "Company": r["company"], "Segment": r["segment"],
                  "Outcome": r["outcome"], "Steps done": _num(r["steps_done"]), "Total steps": _num(r["total_steps"]),
-                 "Note": r["note"], "Email": r["email"] or None, "Phone": r["phone"] or None}
+                 "Note": r["note"], "Email": r["email"] or None, "Phone": r["phone"] or None,
+                 "Round": _num(r.get("round")) or 1}
+        prof = read_json(os.path.join(p["profiles"], r["id"] + ".json"), {}) or {}
+        if prof and prof.get("segment") != "retail":
+            props["Tier"] = fleet_tier(prof)[0]
         for col, name in (("started", "Started"), ("ended", "Ended"), ("recontact", "Re-contact")):
             _date(props, name, r[col])
         archive.append(props)
@@ -1732,7 +1844,7 @@ def _col_type(name, values):
     n = name.lower()
     vals = [v for v in values if v]
     opts = sorted(set(vals))
-    if n in ("category", "segment", "town") and 0 < len(opts) <= 100:
+    if n in ("category", "segment", "town", "tier", "batch") and 0 < len(opts) <= 100:
         return "SELECT(%s)" % ", ".join("'%s':%s" % (o.replace("'", "").replace(",", ""),
                                                      SELECT_COLORS[i % len(SELECT_COLORS)])
                                         for i, o in enumerate(opts))
@@ -1869,6 +1981,8 @@ def main(argv=None):
     s.add_argument("--start")
     s.add_argument("--offer", help="an offer the sales manager approved, word for word")
     s.add_argument("--replace", action="store_true")
+    s.add_argument("--refollow", action="store_true",
+                   help="fleet: the short 3-month re-follow-up after a sequence ended with no reply")
     s = sub.add_parser("due")
     s.add_argument("--today")
     s = sub.add_parser("next")

@@ -102,6 +102,12 @@ python3 "${CLAUDE_SKILL_DIR}/desk.py" note --id <id> --source last30days --text 
 9. **Archive.** When the last step is done the customer moves to `outbound_archive.csv` on its own as
    `completed-no-reply`. The archive is the record of every past outbound prospect: never delete rows.
    `list --archive` shows it; a `recontact` date there is a good list for `/win-back` later.
+   **Fleet only: every 3 months until they reply.** A fleet prospect who finishes a sequence with no
+   reply gets a `recontact` date 90 days out automatically (Re-contact in Notion's Past Prospects).
+   When it comes up, `due` lists them under RE-FOLLOW-UP DUE; run `desk.py plan --id <id> --refollow`
+   for the short round (`refollow_steps`: email, call, last email over 10 days). No reply again sets
+   the next date 90 days on, round after round. A reply, a no, or a stop ends it; stop is forever.
+   People on this 3-month track are kept out of the weekly fleet search. Retail never gets it.
 
 10. **Sync to Google Sheets (optional; Notion, step 11, is the default).** The CSV files are the master copy; a Google Sheet mirrors them so the
     user can see the lists on a tablet or phone. After any change (or when asked to "sync"), run
@@ -185,14 +191,21 @@ python3 "${CLAUDE_SKILL_DIR}/desk.py" note --id <id> --source last30days --text 
     Then it keeps each business once (same Google place or same name), drops closed ones, ones too far
     away, anyone on Do Not Contact and anyone worked in the last 180 days, imports them, looks each one
     up in USDOT data, inspection records and its website for the vehicles it runs, and writes
-    `closer/fleet_search/<date>/fleet_search.csv` sorted by category (most trucks first), with Vehicles
-    found, Chevy comparable and Vehicle proof columns. Run it in batches: `--part 1/4` through `--part
+    `closer/fleet_search/<date>/fleet_search.csv` with Tier, Tier why, Vehicles found, Chevy
+    comparable and Vehicle proof columns. **Tiers** (account size): A = 5 or more vehicles, or growing
+    (their DOT truck count went up since the last check, or their website mentions hiring or a new
+    location: either one counts); B = 2 to 4; C = 1; Van = count unknown (no DOT number and nothing
+    proven, typical of van-only trades: ask the count on the first call). The count is the larger of
+    their DOT trucks and the vehicles we can prove. Run it in batches: `--part 1/4` through `--part
     4/4`, one a week, each covers a quarter of the towns (77 searches of up to 3 pages each, so most of
-    the free monthly allowance, stopping at `monthly_cap`). Each run marks only the best
-    `batch.new_per_week` (100, the user's choice) as **This week** (Batch column: proven vehicles, then most trucks, then
-    phone/email, then closest); the rest are **Later**. Start sequences only for This week's. Touch load
-    once three weekly batches overlap is about new_per_week x 7 / 6 a workday (100 a week is about 115
-    touches a day). `--take 60` changes it for one run. `--categories
+    the free monthly allowance, stopping at `monthly_cap`; the batch size never changes the Google
+    bill). Each run marks `batch.new_per_week` (150 a week, the user's choice) as **This week**:
+    `batch.c_slots` (25) one-truck C businesses, and the other 125 A first, then B, then Van; within a
+    tier proven vehicles, most trucks, phone/email, closest. Slots one group can't fill go to the
+    other. Everyone else is **Later**. Start
+    sequences only for This week's. Touch load once three weekly batches overlap is about
+    new_per_week x 7 / 6 a workday (150 a week is about 175 touches a day). `--take 100` changes it
+    for one run. `--categories
     landscaping construction` narrows it, `--dry-run` shows what it would use, and `--radius 21` takes
     in Toms River, Edison and Hamilton. It runs on the user's own computer (this cloud workspace can't
     reach the FMCSA site). The old Google Maps scraper is still there with `--source scraper`, but
