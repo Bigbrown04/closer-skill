@@ -189,10 +189,10 @@ python3 "${CLAUDE_SKILL_DIR}/desk.py" note --id <id> --source last30days --text 
     found, Chevy comparable and Vehicle proof columns. Run it in batches: `--part 1/4` through `--part
     4/4`, one a week, each covers a quarter of the towns (77 searches of up to 3 pages each, so most of
     the free monthly allowance, stopping at `monthly_cap`). Each run marks only the best
-    `batch.new_per_week` (60) as **This week** (Batch column: proven vehicles, then most trucks, then
+    `batch.new_per_week` (100, the user's choice) as **This week** (Batch column: proven vehicles, then most trucks, then
     phone/email, then closest); the rest are **Later**. Start sequences only for This week's. Touch load
-    once three weekly batches overlap is about new_per_week x 7 / 6 a workday (60 a week is about 70
-    touches a day). `--take 100` changes it for one run. `--categories
+    once three weekly batches overlap is about new_per_week x 7 / 6 a workday (100 a week is about 115
+    touches a day). `--take 60` changes it for one run. `--categories
     landscaping construction` narrows it, `--dry-run` shows what it would use, and `--radius 21` takes
     in Toms River, Edison and Hamilton. It runs on the user's own computer (this cloud workspace can't
     reach the FMCSA site). The old Google Maps scraper is still there with `--source scraper`, but

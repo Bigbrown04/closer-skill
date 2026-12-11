@@ -7,7 +7,7 @@
   "radius_miles": 20
  },
  "batch": {
-  "new_per_week": 60,
+  "new_per_week": 100,
   "part_split": 4,
   "_about": "How big each weekly run is. Run one quarter of the towns a week (--part 1/4, 2/4, 3/4, 4/4), so every town is searched once a month. Each search reads up to 3 pages (60 businesses); a second or third page is only fetched when Google has more, so a full month uses most of the free allowance and stops at monthly_cap. Of what comes back, only new_per_week businesses are marked This week to start a sequence (7 touches over 21 days each). Daily touch load once three weekly batches overlap is about new_per_week x 7 / 6 workdays: 20 a week is about 23 a day, 60 is about 70, 100 is about 115, 250 (about 1,000 a month) is about 290. Change it any time, or use --take N for one run. The rest are marked Later and stay in that week's fleet_search.csv."
  },
