@@ -1,0 +1,429 @@
+{
+ "_about": "The monthly fleet search. home is the dealership (approximate spot on Route 9 in Freehold; fix lat/lon if you like). Every town within radius_miles is searched for every term below. Terms are grouped by Outbound Desk category so results come back sorted. Add or remove towns and terms freely. Distances are straight-line, so a few towns near 20 miles may be in or out.",
+ "home": {
+  "name": "Lester Glenn Chevrolet, Route 9, Freehold NJ",
+  "lat": 40.2425,
+  "lon": -74.295,
+  "radius_miles": 20
+ },
+ "categories": {
+  "landscaping": [
+   "landscaping company",
+   "lawn care service",
+   "tree service",
+   "snow removal service"
+  ],
+  "plumbing-hvac": [
+   "plumber",
+   "HVAC contractor",
+   "septic service"
+  ],
+  "electrical": [
+   "electrician",
+   "solar installer",
+   "security system installer"
+  ],
+  "construction": [
+   "general contractor",
+   "roofing contractor",
+   "paving contractor",
+   "excavating contractor",
+   "fence contractor",
+   "masonry contractor"
+  ],
+  "cleaning-delivery": [
+   "commercial cleaning service",
+   "moving company",
+   "courier service",
+   "pest control service",
+   "catering company"
+  ],
+  "professional": [
+   "property management company",
+   "home health care agency",
+   "insurance agency"
+  ]
+ },
+ "towns": [
+  {
+   "name": "Freehold Borough",
+   "lat": 40.2601,
+   "lon": -74.2738
+  },
+  {
+   "name": "Freehold Township",
+   "lat": 40.2318,
+   "lon": -74.3043
+  },
+  {
+   "name": "Manalapan",
+   "lat": 40.2795,
+   "lon": -74.3504
+  },
+  {
+   "name": "Englishtown",
+   "lat": 40.2973,
+   "lon": -74.3582
+  },
+  {
+   "name": "Marlboro",
+   "lat": 40.3154,
+   "lon": -74.2463
+  },
+  {
+   "name": "Howell",
+   "lat": 40.1726,
+   "lon": -74.1913
+  },
+  {
+   "name": "Farmingdale",
+   "lat": 40.1965,
+   "lon": -74.1682
+  },
+  {
+   "name": "Colts Neck",
+   "lat": 40.2876,
+   "lon": -74.1746
+  },
+  {
+   "name": "Millstone Township",
+   "lat": 40.214,
+   "lon": -74.441
+  },
+  {
+   "name": "Jackson",
+   "lat": 40.0976,
+   "lon": -74.364
+  },
+  {
+   "name": "Lakewood",
+   "lat": 40.0979,
+   "lon": -74.2176
+  },
+  {
+   "name": "Wall Township",
+   "lat": 40.1529,
+   "lon": -74.0899
+  },
+  {
+   "name": "Neptune",
+   "lat": 40.2004,
+   "lon": -74.028
+  },
+  {
+   "name": "Asbury Park",
+   "lat": 40.2204,
+   "lon": -74.0121
+  },
+  {
+   "name": "Ocean Township",
+   "lat": 40.2523,
+   "lon": -74.0346
+  },
+  {
+   "name": "Long Branch",
+   "lat": 40.3043,
+   "lon": -73.9924
+  },
+  {
+   "name": "Eatontown",
+   "lat": 40.2962,
+   "lon": -74.051
+  },
+  {
+   "name": "Tinton Falls",
+   "lat": 40.2638,
+   "lon": -74.087
+  },
+  {
+   "name": "Shrewsbury",
+   "lat": 40.3295,
+   "lon": -74.0615
+  },
+  {
+   "name": "Little Silver",
+   "lat": 40.3368,
+   "lon": -74.0471
+  },
+  {
+   "name": "Red Bank",
+   "lat": 40.3471,
+   "lon": -74.0643
+  },
+  {
+   "name": "Rumson",
+   "lat": 40.3721,
+   "lon": -73.9999
+  },
+  {
+   "name": "Middletown",
+   "lat": 40.3898,
+   "lon": -74.082
+  },
+  {
+   "name": "Atlantic Highlands",
+   "lat": 40.4126,
+   "lon": -74.0343
+  },
+  {
+   "name": "Holmdel",
+   "lat": 40.3451,
+   "lon": -74.184
+  },
+  {
+   "name": "Hazlet",
+   "lat": 40.4157,
+   "lon": -74.1882
+  },
+  {
+   "name": "Keyport",
+   "lat": 40.4332,
+   "lon": -74.1999
+  },
+  {
+   "name": "Matawan",
+   "lat": 40.4148,
+   "lon": -74.2296
+  },
+  {
+   "name": "Aberdeen",
+   "lat": 40.4167,
+   "lon": -74.2224
+  },
+  {
+   "name": "Spring Lake",
+   "lat": 40.1532,
+   "lon": -74.0279
+  },
+  {
+   "name": "Manasquan",
+   "lat": 40.1262,
+   "lon": -74.0493
+  },
+  {
+   "name": "Belmar",
+   "lat": 40.1784,
+   "lon": -74.0218
+  },
+  {
+   "name": "Brick",
+   "lat": 40.0598,
+   "lon": -74.1371
+  },
+  {
+   "name": "Point Pleasant",
+   "lat": 40.0832,
+   "lon": -74.0682
+  },
+  {
+   "name": "Toms River",
+   "lat": 39.9537,
+   "lon": -74.1979
+  },
+  {
+   "name": "Berkeley Township",
+   "lat": 39.9105,
+   "lon": -74.1916
+  },
+  {
+   "name": "Manchester",
+   "lat": 40.0026,
+   "lon": -74.3324
+  },
+  {
+   "name": "Plumsted",
+   "lat": 40.0526,
+   "lon": -74.4843
+  },
+  {
+   "name": "Allentown",
+   "lat": 40.1779,
+   "lon": -74.5835
+  },
+  {
+   "name": "Robbinsville",
+   "lat": 40.2149,
+   "lon": -74.6116
+  },
+  {
+   "name": "Hamilton",
+   "lat": 40.2115,
+   "lon": -74.6797
+  },
+  {
+   "name": "East Windsor",
+   "lat": 40.2588,
+   "lon": -74.5207
+  },
+  {
+   "name": "Hightstown",
+   "lat": 40.2696,
+   "lon": -74.5232
+  },
+  {
+   "name": "Cranbury",
+   "lat": 40.3162,
+   "lon": -74.5138
+  },
+  {
+   "name": "Monroe Township",
+   "lat": 40.329,
+   "lon": -74.433
+  },
+  {
+   "name": "Jamesburg",
+   "lat": 40.3523,
+   "lon": -74.4401
+  },
+  {
+   "name": "Old Bridge",
+   "lat": 40.4146,
+   "lon": -74.3654
+  },
+  {
+   "name": "East Brunswick",
+   "lat": 40.4279,
+   "lon": -74.4158
+  },
+  {
+   "name": "South River",
+   "lat": 40.4462,
+   "lon": -74.386
+  },
+  {
+   "name": "Sayreville",
+   "lat": 40.4594,
+   "lon": -74.361
+  },
+  {
+   "name": "South Amboy",
+   "lat": 40.4779,
+   "lon": -74.2907
+  },
+  {
+   "name": "Perth Amboy",
+   "lat": 40.5068,
+   "lon": -74.2654
+  },
+  {
+   "name": "New Brunswick",
+   "lat": 40.4862,
+   "lon": -74.4518
+  },
+  {
+   "name": "North Brunswick",
+   "lat": 40.454,
+   "lon": -74.4821
+  },
+  {
+   "name": "Edison",
+   "lat": 40.5187,
+   "lon": -74.4121
+  },
+  {
+   "name": "Metuchen",
+   "lat": 40.5432,
+   "lon": -74.3632
+  },
+  {
+   "name": "Woodbridge",
+   "lat": 40.5576,
+   "lon": -74.2846
+  },
+  {
+   "name": "Carteret",
+   "lat": 40.5773,
+   "lon": -74.2282
+  },
+  {
+   "name": "Piscataway",
+   "lat": 40.549,
+   "lon": -74.4643
+  },
+  {
+   "name": "Princeton",
+   "lat": 40.3573,
+   "lon": -74.6672
+  },
+  {
+   "name": "Trenton",
+   "lat": 40.2171,
+   "lon": -74.7429
+  },
+  {
+   "name": "Bordentown",
+   "lat": 40.1462,
+   "lon": -74.7118
+  },
+  {
+   "name": "Lawrence Township",
+   "lat": 40.297,
+   "lon": -74.729
+  },
+  {
+   "name": "Ewing",
+   "lat": 40.2698,
+   "lon": -74.7999
+  },
+  {
+   "name": "Florence",
+   "lat": 40.1182,
+   "lon": -74.7899
+  },
+  {
+   "name": "Franklin Township",
+   "lat": 40.4987,
+   "lon": -74.4882
+  },
+  {
+   "name": "South Plainfield",
+   "lat": 40.5793,
+   "lon": -74.4115
+  },
+  {
+   "name": "Rahway",
+   "lat": 40.6082,
+   "lon": -74.2776
+  },
+  {
+   "name": "Clark",
+   "lat": 40.6204,
+   "lon": -74.311
+  },
+  {
+   "name": "Linden",
+   "lat": 40.622,
+   "lon": -74.2446
+  },
+  {
+   "name": "Plainfield",
+   "lat": 40.6337,
+   "lon": -74.4074
+  },
+  {
+   "name": "Elizabeth",
+   "lat": 40.664,
+   "lon": -74.2107
+  },
+  {
+   "name": "Bridgewater",
+   "lat": 40.594,
+   "lon": -74.6049
+  },
+  {
+   "name": "Lacey Township",
+   "lat": 39.8429,
+   "lon": -74.199
+  },
+  {
+   "name": "Seaside Heights",
+   "lat": 39.9443,
+   "lon": -74.0729
+  },
+  {
+   "name": "Barnegat",
+   "lat": 39.7529,
+   "lon": -74.2229
+  }
+ ]
+}

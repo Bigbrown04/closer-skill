@@ -91,8 +91,14 @@ accounts) and Claude in Chrome (the coach reads Google Meet's live captions).
 10. Every import also looks each business up in free government USDOT data: their DOT number, how many
     trucks (power units) and drivers they have registered, and when they last updated it. That shows in
     Notion, and step 1 can open with "I noticed you run 7 trucks under your DOT number." Claude can add one
-    line of recent news from `/last30days` for the ones you pick.
-11. Any lead list a plugin gives you as a CSV (the Maps scraper, coldoutboundskills' list builder) can become
+    line of recent news from `/last30days` for the ones you pick. It also finds the vehicles they really
+    drive (from roadside inspection records, their website, or what you pasted from FOCUS or Mastermind),
+    shows the proof, and lists the comparable Chevy next to each one. Emails only name vehicles with proof.
+11. Once or twice a month, say "run the fleet search". One command searches Google Maps for every kind of
+    business that runs work vehicles, in every town within 20 miles of the dealership, looks up their
+    trucks, skips anyone you've already worked, and gives you a list sorted by category in Notion. Use
+    "part 1" and "part 2" to split the towns across two runs a month. It runs on your home computer.
+12. Any lead list a plugin gives you as a CSV (the Maps scraper, coldoutboundskills' list builder) can become
     its own new table in Notion under Outbound Desk, the way it would get a new tab in Google Sheets. Say
     "put this list in Notion" and give it a name.
 

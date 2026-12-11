@@ -1,0 +1,32 @@
+{
+ "_about": "What we found them driving -> the comparable Chevrolet. Checked top to bottom; the first rule whose pattern matches 'make model' (or body class) wins. Confirm current model availability, specs and pricing with the fleet manager before quoting anything.",
+ "rules": [
+  {"pattern": "\\b(chevrolet|chevy)\\b", "chevy": "already Chevrolet: newer model year or added units", "kind": "chevy"},
+  {"pattern": "\\bgmc\\b.*\\bsavana\\b", "chevy": "Chevy Express Cargo or Cutaway (same GM platform)", "kind": "van"},
+  {"pattern": "\\bgmc\\b.*\\bsierra\\b.*\\b(2500|3500)", "chevy": "Silverado 2500HD or 3500HD (same GM platform)", "kind": "truck"},
+  {"pattern": "\\bgmc\\b.*\\bsierra\\b", "chevy": "Silverado 1500 (same GM platform)", "kind": "truck"},
+  {"pattern": "\\bgmc\\b.*\\bcanyon\\b", "chevy": "Colorado (same GM platform)", "kind": "truck"},
+  {"pattern": "\\bf-?\\s?150\\b|\\blightning\\b", "chevy": "Silverado 1500 (or Silverado EV)", "kind": "truck"},
+  {"pattern": "\\bf-?\\s?(250|350)\\b|super duty", "chevy": "Silverado 2500HD or 3500HD", "kind": "truck"},
+  {"pattern": "\\bf-?\\s?(450|550)\\b", "chevy": "Silverado 4500HD or 5500HD chassis cab", "kind": "truck"},
+  {"pattern": "\\bf-?\\s?(600|650|750)\\b", "chevy": "Silverado 6500HD chassis cab", "kind": "truck"},
+  {"pattern": "\\be-?\\s?(350|450)\\b|e-series|econoline", "chevy": "Express Cutaway", "kind": "van"},
+  {"pattern": "\\btransit connect\\b", "chevy": "a small-van alternative: ask the fleet manager (no direct Chevy match)", "kind": "van"},
+  {"pattern": "\\btransit\\b", "chevy": "Express Cargo", "kind": "van"},
+  {"pattern": "\\branger\\b|\\btacoma\\b|\\bfrontier\\b|\\bgladiator\\b|\\bmaverick\\b", "chevy": "Colorado", "kind": "truck"},
+  {"pattern": "\\bram\\b.*\\bpromaster\\b|\\bpromaster\\b", "chevy": "Express Cargo", "kind": "van"},
+  {"pattern": "\\bram\\b.*\\b(4500|5500)\\b", "chevy": "Silverado 4500HD or 5500HD chassis cab", "kind": "truck"},
+  {"pattern": "\\bram\\b.*\\b(2500|3500)\\b|\\bdodge\\b.*\\b(2500|3500)\\b", "chevy": "Silverado 2500HD or 3500HD", "kind": "truck"},
+  {"pattern": "\\bram\\b.*\\b1500\\b|\\bram\\b|\\bdodge\\b.*\\bram\\b", "chevy": "Silverado 1500", "kind": "truck"},
+  {"pattern": "\\btundra\\b|\\btitan\\b", "chevy": "Silverado 1500", "kind": "truck"},
+  {"pattern": "\\bsprinter\\b|\\bmercedes\\b.*\\bvan\\b", "chevy": "Express Cargo", "kind": "van"},
+  {"pattern": "\\bnv\\s?(1500|2500|3500)\\b|\\bnissan\\b.*\\bnv\\b", "chevy": "Express Cargo", "kind": "van"},
+  {"pattern": "\\bisuzu\\b|\\bnpr\\b|\\bnqr\\b|\\bnrr\\b|\\bhino\\b|\\bmitsubishi fuso\\b|\\bfuso\\b", "chevy": "Chevrolet Low Cab Forward (3500 or 4500 or 5500 or 6500)", "kind": "truck"},
+  {"pattern": "\\bexpedition\\b|\\bsequoia\\b|\\byukon\\b", "chevy": "Tahoe or Suburban", "kind": "suv"},
+  {"pattern": "\\bexplorer\\b|\\bhighlander\\b|\\bpilot\\b|\\bpathfinder\\b|\\bgrand cherokee\\b|\\batlas\\b|\\btelluride\\b", "chevy": "Traverse", "kind": "suv"},
+  {"pattern": "\\bescape\\b|\\brav4\\b|\\bcr-?v\\b|\\brogue\\b|\\bcherokee\\b|\\bcompass\\b|\\bbronco sport\\b|\\btucson\\b|\\bsportage\\b", "chevy": "Equinox (or Equinox EV)", "kind": "suv"},
+  {"pattern": "\\bsienna\\b|\\bodyssey\\b|\\bpacifica\\b|\\bcaravan\\b|\\bcarnival\\b", "chevy": "Traverse, or Express Passenger for bigger crews (Chevy has no minivan)", "kind": "suv"},
+  {"pattern": "\\bcamry\\b|\\baccord\\b|\\baltima\\b|\\bfusion\\b|\\bsonata\\b|\\bcorolla\\b|\\bcivic\\b", "chevy": "Trax or Equinox (Chevy no longer sells a sedan)", "kind": "car"},
+  {"pattern": "\\b(freightliner|international|navistar|peterbilt|kenworth|mack|volvo|western star)\\b", "chevy": "heavy truck: the biggest Chevy is the Silverado 6500HD; check the weight class with the fleet manager", "kind": "heavy"}
+ ]
+}

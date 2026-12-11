@@ -6,6 +6,8 @@ a daily to-do list, and an archive of every past prospect. Standard library only
   add       turn pasted text (CRM lead page, LinkedIn, Google Maps, an email...) into a customer profile.
             Run it again with the same --id to merge more pastes into the same profile.
   import    turn a lead list CSV (Google Maps scraper results.csv, /prospector leads.csv) into profiles
+  fleet-search run   the monthly fleet search in one go: Google Maps searches for fleet businesses in every
+            town within 20 miles, then import, USDOT truck lookup and a list sorted by category
   enrich    look each business up in free USDOT carrier data (trucks, drivers, last update), confirm on
             SAFER when python-safer is installed; runs on its own after every import
   note      add a line to a profile (for example recent news from /last30days)
@@ -394,11 +396,69 @@ def when_phrase(maturity, start):
     return None
 
 
+def _named(vs):
+    """Make + model names we have proof of, non-Chevy first, no repeats."""
+    out = []
+    for v in sorted(vs, key=lambda v: v["make"] == "Chevrolet"):
+        if v.get("model"):
+            n = "%s %s" % (v["make"], v["model"])
+            if n not in out:
+                out.append(n)
+    return out
+
+
+def _a(word):
+    return ("an " if word[:1].lower() in "aeiou" else "a ") + word
+
+
+def proof_line(company, vs):
+    """'I noticed ...' from proof only. Website-only proof stays a [fill:] so you confirm it is really theirs."""
+    names = _named(vs)
+    if not names:
+        makes = sorted({v["make"] for v in vs if v.get("make")})
+        return ("I noticed %s has %s vehicles on the road." % (company, " and ".join(makes))) if makes else None
+    sure = [v for v in vs if v["source"] != "their website"]
+    if all(v["make"] == "Chevrolet" for v in vs if v.get("model")):
+        line = "I noticed %s already runs %s." % (company, _a("Chevy " + names[0].split(" ", 1)[1]))
+    elif len(names) == 1:
+        line = "I noticed %s runs %s." % (company, _a(names[0]))
+    else:
+        line = "I noticed %s's fleet includes %s and %s." % (company, _a(names[0]), _a(names[1]))
+    if not sure:
+        ex = next(v for v in vs if v.get("model"))
+        return "[fill: their website mentions the %s (%s). If it is their own vehicle, use: %s]" % (
+            names[0], ex["proof"][:160], line)
+    return line
+
+
+def options_on(vs):
+    pairs = []
+    for v in vs:
+        if v.get("model") and v["make"] != "Chevrolet" and v["kind"] and v["kind"] != "heavy":
+            pair = "the Chevy %s next to the %s %s you run now" % (v["chevy"].split(" (")[0], v["make"], v["model"])
+            if pair not in pairs:
+                pairs.append(pair)
+    if pairs:
+        return "on " + " and ".join(pairs[:2]) + ", with the upfit already on it"
+    if any(v["make"] == "Chevrolet" and v.get("model") for v in vs):
+        return "on a newer %s, or on adding one to the fleet" % next(
+            "%s %s" % ("Chevy", v["model"]) for v in vs if v["make"] == "Chevrolet" and v.get("model"))
+    return "that fit the work you do"
+
+
+def proof_hook(vs):
+    for v in vs:
+        if v.get("model") and v["make"] != "Chevrolet" and v["kind"] in ("van", "truck", "suv"):
+            return "how the Chevy %s lines up against your %s %s on payload, upfit and service" % (
+                v["chevy"].split(" (")[0], v["make"], v["model"])
+    return None
+
+
 def fill_fields(prof, seg, s, offer, start=None):
     first = (prof.get("name") or "").split()[0] if prof.get("name") else None
-    vans = "van" in seg["vehicles"].lower() and "truck" not in seg["vehicles"].lower()
-    suv = prof.get("segment") == "professional"
-    word = "company vehicles" if suv else ("vans" if vans else "trucks")
+    vs = all_vehicles(prof)
+    kinds = {v["kind"] for v in vs if v.get("kind")}
+    word = {frozenset(["van"]): "vans", frozenset(["truck"]): "trucks"}.get(frozenset(kinds), "vehicles")
     city = prof.get("city") or ""
     sig = None
     if s.get("name") and s.get("dealership") and s.get("address"):
@@ -408,15 +468,18 @@ def fill_fields(prof, seg, s, offer, start=None):
                          prof.get("interest")) if x]
     personal = None
     fm = prof.get("fmcsa") or {}
+    company = re.sub(r",?\s+(LLC|L\.L\.C\.|Inc\.?|Corp\.?|Co\.|Ltd\.?)$", "", prof.get("company") or "", flags=re.I)
+    seen = proof_line(company or "you", vs)
     if prof.get("interest"):
         personal = "I noticed you were looking at the %s." % prof["interest"]
+    elif seen:
+        personal = seen
     elif fm.get("match") == "sure" and (fm.get("power_units") or 0) >= 2:
         personal = "I noticed %s runs %d trucks under its DOT number." % (
             re.sub(r",?\s+(LLC|Inc\.?|Corp\.?)$", "", prof.get("company") or "", flags=re.I), fm["power_units"])
     elif known:
         personal = "[fill: one true 'I noticed...' line about %s, e.g. from: %s]" % (prof.get("company") or "them",
                                                                            "; ".join(known))
-    company = re.sub(r",?\s+(LLC|L\.L\.C\.|Inc\.?|Corp\.?|Co\.|Ltd\.?)$", "", prof.get("company") or "", flags=re.I)
     retail = {k: prof.get(k) for k in ("current_vehicles", "mileage", "maturity", "payments_left", "equity")}
     when = when_phrase(prof.get("maturity"), start)
     kind = "lease" if "lease" in (prof.get("deal_type") or "lease").lower() else "loan"
@@ -435,7 +498,10 @@ def fill_fields(prof, seg, s, offer, start=None):
     return {"retail_reason": reason, "retail_when": prof.get("maturity") or "the end of your loan", "their_vehicle": retail["current_vehicles"] or "your current vehicle",
             "first": first, "company": company or prof.get("name"), "segment_label": seg["label"],
             "area": city.split(",")[0] if city else "Monmouth County", "angle": seg["angle"],
-            "vehicles": seg["vehicles"], "hook": seg["hook"], "vehicle_word": word,
+            "hook": seg["hook"], "vehicle_word": word, "options_on": options_on(vs),
+            "proof_hook": proof_hook(vs) or seg["hook"],
+            "ask_vehicles": ("Is the %s still your main %s?" % (_named(vs)[0], {"vans": "van", "trucks": "truck"}.get(
+                word, "vehicle"))) if _named(vs) else "What do they drive now, and what make?",
             "vehicle_word_singular": {"trucks": "truck", "vans": "van"}.get(word, "vehicle"),
             "personal_line": personal, "me": (s.get("name") or "").split()[0] if s.get("name") else None,
             "my_company": s.get("dealership"), "my_phone": s.get("phone"), "signature": sig,
@@ -592,12 +658,12 @@ IMPORT_COLS = {"company": ("title", "name", "company", "business"), "industry": 
                "name": ("who", "contact", "owner_name"), "city": ("city",)}
 
 
-def cmd_import(p, a, segments):
-    with open(a.file, newline="", encoding="utf-8-sig") as fh:
-        rows = list(csv.DictReader(fh))
+def import_rows(p, rows, source, segments, when, segment_for=None):
+    """Turn lead-list rows into profiles. Returns (made, merged, skipped, touched ids).
+    segment_for(row) can name the segment (the fleet search knows which search found each row)."""
     made = merged = skipped = 0
     touched = []
-    for r in rows[:a.limit] if a.limit else rows:
+    for r in rows:
         low = {k.strip().lower(): (v or "").strip() for k, v in r.items() if k}
         fields = {}
         for field, cols in IMPORT_COLS.items():
@@ -625,20 +691,204 @@ def cmd_import(p, a, segments):
             made += 1
         else:
             merged += 1
-        merge(prof, fields, notes, a.source, a.at or datetime.date.today().isoformat())
-        prof["segment"] = prof.get("segment_set_by_you") or detect_segment(prof, segments)
+        merge(prof, fields, notes, source, when)
+        hint = segment_for(r) if segment_for else None
+        prof["segment"] = prof.get("segment_set_by_you") or (hint if hint in segments else None) \
+            or detect_segment(prof, segments)
         if on_dnc(p, prof):
             prof["status"] = "do-not-contact"
         write_json(profile_path(p, pid), prof)
         touched.append(pid)
+    return made, merged, skipped, touched
+
+
+def enrich_many(p, ids, use_safer=True, quiet=False):
+    for pid in ids:
+        if not (load_profile(p, pid).get("fmcsa") or {}).get("checked"):
+            msg = enrich_profile(p, pid, use_safer=use_safer)
+            if not quiet:
+                print("  " + msg)
+
+
+def cmd_import(p, a, segments):
+    with open(a.file, newline="", encoding="utf-8-sig") as fh:
+        rows = list(csv.DictReader(fh))
+    made, merged, skipped, touched = import_rows(p, rows[:a.limit] if a.limit else rows, a.source, segments,
+                                                 a.at or datetime.date.today().isoformat())
     print("Imported %d new profiles, merged %d into existing ones, skipped %d rows with no business name." % (
         made, merged, skipped))
     if not a.no_enrich:
         print("Looking each one up in USDOT carrier data (about a second each)...")
-        for pid in touched:
-            if not (load_profile(p, pid).get("fmcsa") or {}).get("checked"):
-                print("  " + enrich_profile(p, pid, use_safer=not a.no_safer))
+        enrich_many(p, touched, use_safer=not a.no_safer)
     print("Next: desk.py show --id <id>, then plan the ones worth a sequence (no bulk plans: one at a time).")
+
+
+# ---------- the monthly fleet search ----------
+FLEET_SEARCH = os.path.join(HERE, "fleet_search.json")
+
+
+def miles(a_lat, a_lon, b_lat, b_lon):
+    import math
+    r = 3958.8
+    p1, p2 = math.radians(a_lat), math.radians(b_lat)
+    dp, dl = p2 - p1, math.radians(b_lon - a_lon)
+    h = math.sin(dp / 2) ** 2 + math.cos(p1) * math.cos(p2) * math.sin(dl / 2) ** 2
+    return 2 * r * math.asin(math.sqrt(h))
+
+
+def search_towns(cfg, radius):
+    home = cfg["home"]
+    out = []
+    for t in cfg["towns"]:
+        d = miles(home["lat"], home["lon"], t["lat"], t["lon"])
+        if d <= radius:
+            out.append(dict(t, miles=round(d, 1)))
+    return sorted(out, key=lambda t: t["miles"])
+
+
+def build_queries(cfg, radius, categories=None, part=None):
+    """One Google Maps search per business type per town, tagged '#!#segment|town' so every result
+    remembers which category and town found it. part='1/2' and '2/2' split the towns for two runs a month."""
+    towns = search_towns(cfg, radius)
+    if part:
+        k, n = (int(x) for x in part.split("/"))
+        towns = towns[k - 1::n]
+    lines = []
+    for seg, terms in cfg["categories"].items():
+        if categories and seg not in categories:
+            continue
+        for term in terms:
+            for t in towns:
+                lines.append("%s in %s, NJ #!#%s|%s" % (term, t["name"], seg, t["name"]))
+    return lines, towns
+
+
+def scraper_command(scraper, folder):
+    q, out = os.path.join(folder, "queries.txt"), os.path.join(folder, "results.csv")
+    return [scraper, "-input", q, "-results", out, "-depth", "1", "-email", "-exit-on-inactivity", "3m"]
+
+
+def cmd_fleet_start(p, a):
+    cfg = read_json(FLEET_SEARCH)
+    radius = a.radius or cfg["home"]["radius_miles"]
+    lines, towns = build_queries(cfg, radius, a.categories, a.part)
+    folder = os.path.join(p["base"], "fleet_search", a.at or datetime.date.today().isoformat())
+    os.makedirs(folder, exist_ok=True)
+    with open(os.path.join(folder, "queries.txt"), "w", encoding="utf-8") as fh:
+        fh.write("\n".join(lines) + "\n")
+    print("Fleet search: %d searches (%d business types x %d towns within %s miles of %s)." % (
+        len(lines), len(lines) // max(1, len(towns)), len(towns), radius, cfg["home"]["name"]))
+    print("Saved %s" % os.path.join(folder, "queries.txt"))
+    print("Rough time: %d to %d minutes on a home computer." % (len(lines) * 8 // 60, len(lines) * 20 // 60))
+    return folder
+
+
+def cmd_fleet_run(p, a, segments):
+    folder = cmd_fleet_start(p, a)
+    cmd = scraper_command(a.scraper or "google-maps-scraper", folder)
+    if a.dry_run:
+        print("Would run: " + " ".join(cmd))
+        return
+    import subprocess
+    print("Running the Google Maps scraper. Leave this window open; it stops on its own.")
+    try:
+        subprocess.run(cmd, check=True)
+    except (OSError, subprocess.CalledProcessError) as e:
+        raise DeskError("The scraper didn't finish (%s). Its results so far are in %s; run "
+                        "desk.py fleet-search finish --folder %s when you're ready." % (e, folder, folder))
+    a.folder = folder
+    cmd_fleet_finish(p, a, segments)
+
+
+def _recently_worked(p, days=180):
+    cutoff = (datetime.date.today() - datetime.timedelta(days=days)).isoformat()
+    ids = {r["id"] for r in read_csv(p["active"])}
+    ids |= {r["id"] for r in read_csv(p["archive"]) if (r.get("ended") or "") >= cutoff}
+    return ids
+
+
+def cmd_fleet_finish(p, a, segments):
+    cfg = read_json(FLEET_SEARCH)
+    folder = a.folder
+    results = os.path.join(folder, "results.csv")
+    if not os.path.exists(results):
+        raise DeskError("No results.csv in %s yet." % folder)
+    with open(results, newline="", encoding="utf-8-sig") as fh:
+        rows = list(csv.DictReader(fh))
+    home, radius = cfg["home"], a.radius or cfg["home"]["radius_miles"]
+    seen, keep, why_out = set(), [], {"duplicate": 0, "too far": 0, "closed": 0, "worked recently": 0,
+                                     "do not contact": 0}
+    busy = _recently_worked(p)
+    for r in rows:
+        key = r.get("place_id") or r.get("cid") or slug((r.get("title") or "") + (r.get("phone") or ""))
+        if not r.get("title") or key in seen:
+            why_out["duplicate"] += 1
+            continue
+        seen.add(key)
+        if "closed" in (r.get("status") or "").lower():
+            why_out["closed"] += 1
+            continue
+        try:
+            if miles(home["lat"], home["lon"], float(r["latitude"]), float(r["longitude"])) > radius + 2:
+                why_out["too far"] += 1
+                continue
+        except (KeyError, TypeError, ValueError):
+            pass
+        pid = slug(r["title"])[:60].strip("-")
+        if pid in busy:
+            why_out["worked recently"] += 1
+            continue
+        if on_dnc(p, {"email": (EMAIL_RE.search(r.get("emails") or "") or [None])[0] if r.get("emails") else None,
+                      "phone": r.get("phone")}):
+            why_out["do not contact"] += 1
+            continue
+        keep.append(r)
+
+    def seg_of(r):
+        return (r.get("input_id") or "").split("|")[0] or None
+    when = a.at or datetime.date.today().isoformat()
+    made, merged, skipped, touched = import_rows(p, keep, "Fleet search %s" % when, segments, when, seg_of)
+    print("Kept %d businesses (%d new, %d already known). Left out: %s." % (
+        len(touched), made, merged, ", ".join("%d %s" % (n, k) for k, n in why_out.items() if n) or "none"))
+    if not a.no_enrich:
+        print("Looking each one up in USDOT carrier data, inspection records and their website for vehicles...")
+        enrich_many(p, touched, use_safer=not a.no_safer, quiet=True)
+    labels = {k: v.get("short", v["label"]) for k, v in segments.items() if not k.startswith("_")}
+    cols = ["Business", "Category", "Town", "Miles", "Phone", "Email", "Website", "DOT number", "Trucks", "Drivers",
+            "Vehicles found", "Chevy comparable", "Vehicle proof", "Google rating", "Reviews", "Desk ID"]
+    out = []
+    for r, pid in zip([r for r in keep if r.get("title")], touched):
+        prof = load_profile(p, pid)
+        fm = prof.get("fmcsa") or {}
+        found, chevy, proof = vehicle_summary(all_vehicles(prof))
+        try:
+            dist = round(miles(home["lat"], home["lon"], float(r["latitude"]), float(r["longitude"])), 1)
+        except (KeyError, TypeError, ValueError):
+            dist = ""
+        out.append({"Business": prof.get("company"), "Category": labels.get(prof["segment"], prof["segment"]),
+                    "Town": (r.get("input_id") or "|").split("|")[-1] or prof.get("city") or "", "Miles": dist,
+                    "Phone": prof.get("phone") or "", "Email": prof.get("email") or "",
+                    "Website": prof.get("website") or "", "DOT number": fm.get("dot_number") or "",
+                    "Trucks": fm.get("power_units") if fm.get("power_units") is not None else "",
+                    "Drivers": fm.get("drivers") if fm.get("drivers") is not None else "",
+                    "Vehicles found": found, "Chevy comparable": chevy, "Vehicle proof": proof,
+                    "Google rating": r.get("review_rating") or "", "Reviews": r.get("review_count") or "",
+                    "Desk ID": pid})
+    out.sort(key=lambda x: (x["Category"], -(x["Trucks"] or 0) if x["Trucks"] != "" else 1, x["Miles"] or 99))
+    combined = os.path.join(folder, "fleet_search.csv")
+    write_csv(combined, cols, out)
+    counts = {}
+    for row in out:
+        counts[row["Category"]] = counts.get(row["Category"], 0) + 1
+    print("By category:")
+    for cat, n in sorted(counts.items(), key=lambda kv: -kv[1]):
+        trucks = sum(1 for row in out if row["Category"] == cat and row["Trucks"] not in ("", 0))
+        seen = sum(1 for row in out if row["Category"] == cat and row["Vehicles found"])
+        print("  %-45s %4d businesses, %d with DOT-registered trucks, %d with vehicles we can prove" % (
+            cat, n, trucks, seen))
+    print("Saved %s" % combined)
+    print('Next: desk.py table --file %s --name "Fleet search %s" (a Notion table with a board by category).'
+          % (combined, when))
 
 
 # ---------- enrichment: USDOT carrier data ----------
@@ -718,37 +968,240 @@ def safer_check(dot_number):
         return None, "SAFER check failed (%s); census data kept" % type(e).__name__
 
 
+# ---------- vehicles: only what we can prove they drive ----------
+# Three kinds of proof, strongest first:
+#   1. FMCSA roadside inspections: every inspected unit lists its make and VIN (datasets fx4q-ay7w and
+#      wt8s-2hbx on data.transportation.gov); the VIN is decoded with NHTSA's free vPIC API.
+#   2. The business's own website naming a make and model (shown with the sentence it came from).
+#   3. What you pasted from FOCUS / Mastermind (current vehicles, trade-in).
+# Nothing is guessed from the business type. Each vehicle is paired with a comparable Chevy from chevy_match.json.
+INSPECTIONS_URL = "https://data.transportation.gov/resource/fx4q-ay7w.json"
+UNITS_URL = "https://data.transportation.gov/resource/wt8s-2hbx.json"
+VPIC_URL = "https://vpic.nhtsa.dot.gov/api/vehicles/DecodeVinValues/%s?format=json"
+CHEVY_MATCH = os.path.join(HERE, "chevy_match.json")
+MAKES = {"chevrolet": "Chevrolet", "chevy": "Chevrolet", "gmc": "GMC", "ford": "Ford", "ram": "Ram", "dodge": "Dodge",
+         "toyota": "Toyota", "nissan": "Nissan", "honda": "Honda", "jeep": "Jeep", "mercedes-benz": "Mercedes-Benz",
+         "mercedes": "Mercedes-Benz", "isuzu": "Isuzu", "hino": "Hino", "fuso": "Fuso", "freightliner": "Freightliner",
+         "international": "International", "hyundai": "Hyundai", "kia": "Kia", "volkswagen": "Volkswagen"}
+MODEL_WORD = re.compile(
+    r"^(f-?\d{3}|e-?\d{3}|transit|ranger|maverick|lightning|super|econoline|promaster|[1-6]500(hd)?|sprinter|metris|"
+    r"nv\d{0,4}|tacoma|tundra|frontier|titan|gladiator|npr|nqr|nrr|silverado|express|colorado|tahoe|suburban|equinox|"
+    r"traverse|trax|blazer|savana|sierra|canyon|yukon|expedition|explorer|escape|highlander|pilot|pathfinder|"
+    r"cherokee|grand|rav4|cr-v|rogue|camry|accord|altima|fusion|corolla|civic|sonata|tucson|sportage|bronco|"
+    r"odyssey|sienna|pacifica|caravan|carnival|atlas|telluride|compass|m2|cascadia|connect)$", re.I)
+MAKE_RE = re.compile(r"(?:\b((?:19|20)\d\d)\s+)?\b(%s)\b[\s-]+((?:[A-Za-z0-9][\w-]*\s*){1,3})" % "|".join(
+    sorted({w for k in MAKES for w in (k.upper(), k.title(), k.capitalize())} | {"Chevrolet", "Chevy", "GMC", "RAM"},
+           key=len, reverse=True)))
+TRAILER_MAKES = re.compile(r"wabash|great dane|utility|stoughton|hyundai translead|big tex|pj trailer|featherlite|"
+                           r"sure-trac|carry-on|load trail|felling|cross country|interstate", re.I)
+
+
+def chevy_rules():
+    return [(re.compile(r["pattern"], re.I), r) for r in (read_json(CHEVY_MATCH, {}) or {}).get("rules", [])]
+
+
+def chevy_match(text, rules=None):
+    """The comparable Chevy for 'make model body', or None when nothing fits."""
+    for rx, r in rules if rules is not None else chevy_rules():
+        if rx.search(text or ""):
+            return r
+    return None
+
+
+def scan_text(text, source, rules=None):
+    """Make + model mentions in free text, each with the words around it as proof."""
+    rules = rules if rules is not None else chevy_rules()
+    found = []
+    for m in MAKE_RE.finditer(text or ""):
+        year, make, tail = m.group(1), MAKES[m.group(2).lower()], m.group(3).split()
+        if not tail or not MODEL_WORD.match(tail[0]):
+            continue
+        tail = [t for t in tail[:3]]
+        while tail and not (MODEL_WORD.match(tail[-1]) or re.match(r"^\d", tail[-1])):
+            tail.pop()
+        best = chevy_match("%s %s" % (make, " ".join(tail)), rules)
+        while len(tail) > 1 and chevy_match("%s %s" % (make, " ".join(tail[:-1])), rules) is best:
+            tail.pop()
+        if best is None and make == "Chevrolet":
+            best = chevy_match("chevrolet", rules)
+        a, b = max(0, m.start() - 60), min(len(text), m.end() + 60)
+        found.append(vehicle(make, " ".join(tail), year, source, " ".join(text[a:b].split()), rules=rules))
+    return found
+
+
+def vehicle(make, model, year, source, proof, body=None, vin=None, rules=None):
+    name = " ".join(x for x in (year, make, model) if x)
+    hit = chevy_match(" ".join(x for x in (make, model, body) if x), rules)
+    return {"vehicle": name, "make": make, "model": model or None, "year": year or None, "vin": vin,
+            "kind": hit["kind"] if hit else None, "source": source, "proof": proof,
+            "chevy": hit["chevy"] if hit else ("ask what model it is" if not model else
+                                               "no close Chevy match: ask the fleet manager")}
+
+
+def soql(url, where, order=None, limit=50, select=None):
+    """Socrata query. The ID columns are text in some exports and numbers in others, so try both."""
+    tries = [where, re.sub(r"'(\d+)'", r"\1", where)]
+    err = None
+    for w in dict.fromkeys(tries):
+        q = {"$where": w, "$limit": limit}
+        if order:
+            q["$order"] = order
+        if select:
+            q["$select"] = select
+        try:
+            return http_json(url + "?" + urllib.parse.urlencode(q))
+        except Exception as e:  # a type mismatch comes back as HTTP 400
+            err = e
+    raise err
+
+
+def decode_vin(vin):
+    try:
+        r = (http_json(VPIC_URL % urllib.parse.quote(vin)).get("Results") or [{}])[0]
+    except Exception:
+        return None
+    if not r.get("Make"):
+        return None
+    return {"make": r["Make"].title() if r["Make"].isupper() and len(r["Make"]) > 3 else r["Make"],
+            "model": r.get("Model") or None, "year": r.get("ModelYear") or None,
+            "body": r.get("BodyClass") or "", "type": r.get("VehicleType") or ""}
+
+
+def inspection_vehicles(dot_number, rules=None, max_inspections=30, max_vins=15):
+    """Units seen at FMCSA roadside inspections for one DOT number, newest first, trailers left out."""
+    insp = soql(INSPECTIONS_URL, "dot_number='%s'" % re.sub(r"\D", "", str(dot_number)), order="insp_date DESC",
+                limit=max_inspections, select="inspection_id,insp_date")
+    dates = {str(r.get("inspection_id")): (r.get("insp_date") or "")[:10] for r in insp if r.get("inspection_id")}
+    if not dates:
+        return []
+    ids = ",".join("'%s'" % re.sub(r"\D", "", i) for i in dates)
+    units = soql(UNITS_URL, "inspection_id in(%s)" % ids, limit=200)
+    out, seen = [], set()
+    for u in sorted(units, key=lambda u: dates.get(str(u.get("inspection_id")), ""), reverse=True):
+        make = (u.get("insp_unit_make") or "").strip()
+        vin = (u.get("insp_unit_vehicle_id_number") or "").strip().upper()
+        key = vin or make.lower()
+        if not make and not vin or key in seen or TRAILER_MAKES.search(make):
+            continue
+        seen.add(key)
+        when = dates.get(str(u.get("inspection_id")), "")
+        proof = "FMCSA roadside inspection %s%s" % (when, (", VIN " + vin) if vin else "")
+        dec = decode_vin(vin) if vin and len(vin) == 17 and len(out) < max_vins else None
+        if dec and re.search(r"trailer", dec["type"] + " " + dec["body"], re.I):
+            continue
+        if dec:
+            out.append(vehicle(dec["make"], dec["model"], dec["year"], "FMCSA inspection", proof, dec["body"], vin,
+                               rules))
+        else:
+            out.append(vehicle(MAKES.get(make.lower(), make.title()), None, None, "FMCSA inspection", proof,
+                               vin=vin or None, rules=rules))
+    return out
+
+
+def http_text(url, timeout=12, limit=400000):
+    req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (outbound-desk)"})
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
+        return resp.read(limit).decode("utf-8", "replace")
+
+
+def website_vehicles(url, rules=None):
+    if not url:
+        return []
+    url = url if re.match(r"https?://", url) else "https://" + url
+    html = http_text(url)
+    text = re.sub(r"(?is)<(script|style)[^>]*>.*?</\1>", " ", html)
+    text = re.sub(r"<[^>]+>", " ", text)
+    text = re.sub(r"&nbsp;|&#160;", " ", text)
+    return [dict(v, proof='%s says: "%s"' % (url, v["proof"])) for v in scan_text(text, "their website", rules)]
+
+
+def pasted_vehicles(prof, rules=None):
+    return scan_text(prof.get("current_vehicles") or "", "your notes (FOCUS / Mastermind)", rules)
+
+
+def all_vehicles(prof):
+    """Every vehicle with proof: found online plus what you pasted, one entry per vehicle."""
+    rules = chevy_rules()
+    out, seen = [], set()
+    for v in (prof.get("vehicles") or []) + pasted_vehicles(prof, rules):
+        key = v.get("vin") or (v["source"], v["vehicle"].lower())
+        if key not in seen:
+            seen.add(key)
+            out.append(v)
+    return out
+
+
+def find_vehicles(prof):
+    """Look up FMCSA inspections (if there is a DOT number) and the website. Returns (vehicles, problems)."""
+    rules, found, problems = chevy_rules(), [], []
+    dot = (prof.get("fmcsa") or {}).get("dot_number")
+    if dot and (prof.get("fmcsa") or {}).get("match") in ("sure", "likely"):
+        try:
+            found += inspection_vehicles(dot, rules)
+        except Exception as e:
+            problems.append("inspection lookup failed (%s)" % e.__class__.__name__)
+    if prof.get("website"):
+        try:
+            found += website_vehicles(prof["website"], rules)
+        except Exception as e:
+            problems.append("website not readable (%s)" % e.__class__.__name__)
+    return found, problems
+
+
+def vehicle_summary(vs):
+    """('Ford Transit (2), Ram 2500', 'Express Cargo for the Ford Transit; ...', 'proof; proof')"""
+    counts = {}
+    for v in vs:
+        name = " ".join(x for x in (v["make"], v["model"]) if x)
+        counts.setdefault(name, [0, v])[0] += 1
+    found = ", ".join("%s%s" % (n, " (%d)" % c if c > 1 else "") for n, (c, _) in counts.items())
+    chevy = "; ".join("%s: %s" % (n, v["chevy"]) for n, (c, v) in counts.items() if v["make"] != "Chevrolet")
+    proof = "; ".join("%s: %s" % (v["vehicle"], v["proof"]) for v in vs)
+    return found, chevy, proof
+
+
 def enrich_profile(p, pid, use_safer=True, when=None):
+    """USDOT census lookup, then the vehicles we can prove they drive (inspections, website)."""
     prof = load_profile(p, pid)
     company = prof.get("company")
     if not company:
         return "%s: no business name, nothing to look up" % pid
+    when = when or datetime.date.today().isoformat()
+    msg = ""
     try:
         hit = census_lookup(company, prof.get("city"))
     except Exception as e:
-        return "%s: USDOT lookup failed (%s), try again later" % (pid, e.__class__.__name__)
-    when = when or datetime.date.today().isoformat()
+        hit = False
+        msg = "%s: USDOT lookup failed (%s), try again later" % (pid, e.__class__.__name__)
     if hit is None:
         prof["fmcsa"] = {"match": "none", "checked": when}
-        write_json(profile_path(p, pid), prof)
-        return "%s: no USDOT registration found (many small fleets under 10,001 lbs don't need one)" % pid
-    hit["checked"] = when
-    msg = ""
-    if use_safer and hit["dot_number"]:
-        snap, why = safer_check(hit["dot_number"])
-        if snap:
-            hit["safer"] = snap
-            for k in ("power_units", "drivers"):
-                if snap.get(k) is not None:
-                    hit[k] = snap[k]
-        elif why:
-            msg = "; " + why
-    prof["fmcsa"] = hit
-    if hit["power_units"] and not prof.get("fleet_size"):
-        prof["fleet_size"] = str(hit["power_units"])
+        msg = "%s: no USDOT registration found (many small fleets under 10,001 lbs don't need one)" % pid
+    elif hit:
+        hit["checked"] = when
+        extra = ""
+        if use_safer and hit["dot_number"]:
+            snap, why = safer_check(hit["dot_number"])
+            if snap:
+                hit["safer"] = snap
+                for k in ("power_units", "drivers"):
+                    if snap.get(k) is not None:
+                        hit[k] = snap[k]
+            elif why:
+                extra = "; " + why
+        prof["fmcsa"] = hit
+        if hit["power_units"] and not prof.get("fleet_size"):
+            prof["fleet_size"] = str(hit["power_units"])
+        msg = "%s: USDOT %s (%s match), %s power units, %s drivers, last updated %s%s" % (
+            pid, hit["dot_number"], hit["match"], hit["power_units"], hit["drivers"], hit["last_update"] or "?", extra)
+    found, problems = find_vehicles(prof)
+    prof["vehicles"] = found
+    prof["vehicles_checked"] = when
     write_json(profile_path(p, pid), prof)
-    return "%s: USDOT %s (%s match), %s power units, %s drivers, last updated %s%s" % (
-        pid, hit["dot_number"], hit["match"], hit["power_units"], hit["drivers"], hit["last_update"] or "?", msg)
+    names = vehicle_summary(all_vehicles(prof))[0]
+    msg += ". Vehicles with proof: %s" % (names or "none found")
+    if problems:
+        msg += " (%s)" % "; ".join(problems)
+    return msg
 
 
 def cmd_enrich(p, a):
@@ -791,6 +1244,15 @@ def cmd_show(p, a):
         if prof.get(k):
             print("%-17s %s" % (k, prof[k]))
     print("%-17s %s" % ("consent", json.dumps(prof["consent"])))
+    vs = all_vehicles(prof)
+    print("\nVehicles we have proof of%s:" % ((" (checked %s)" % prof["vehicles_checked"])
+                                            if prof.get("vehicles_checked") else ""))
+    if not vs:
+        print("  none yet. Ask what they drive; don't guess.")
+    for v in vs:
+        print("  %-34s -> %s" % (v["vehicle"], "already Chevrolet" if v["make"] == "Chevrolet" else "Chevy: " + v["chevy"]))
+        print("  %-34s    proof: %s" % ("", v["proof"]))
+    print()
     for c in prof["conflicts"]:
         print("CHECK %s: kept %r, %s says %r" % (c["field"], c["kept"], c["source"], c["other"]))
     for n in prof["notes"]:
@@ -1048,6 +1510,10 @@ def notion_payload(p):
             props.update({"DOT number": str(fm["dot_number"]), "Power units": fm.get("power_units"),
                           "Drivers": fm.get("drivers"), "DOT match": fm.get("match")})
             _date(props, "DOT last update", fm.get("last_update"))
+        found, chevy, proof = vehicle_summary(all_vehicles(prof))
+        if found:
+            props.update({"Vehicles found": found, "Chevy comparable": chevy[:1900] or "already Chevrolet",
+                          "Vehicle proof": proof[:1900]})
         if prof.get("recent_news"):
             props["Recent news"] = prof["recent_news"]["text"][:1900]
         active.append(props)
@@ -1084,16 +1550,24 @@ SKIP_COLS = {"popular_times", "images", "user_reviews", "user_reviews_extended",
 MAX_COLS = 25
 
 
+SELECT_COLORS = ("blue", "green", "orange", "purple", "yellow", "pink", "brown", "red", "gray", "default")
+
+
 def _col_type(name, values):
     n = name.lower()
     vals = [v for v in values if v]
+    opts = sorted(set(vals))
+    if n in ("category", "segment", "town") and 0 < len(opts) <= 100:
+        return "SELECT(%s)" % ", ".join("'%s':%s" % (o.replace("'", "").replace(",", ""),
+                                                     SELECT_COLORS[i % len(SELECT_COLORS)])
+                                        for i, o in enumerate(opts))
     if "email" in n:
         return "EMAIL"
     if "phone" in n or n in ("tel", "mobile", "cell"):
         return "PHONE_NUMBER"
     if n in ("website", "link", "url", "linkedin", "reviews_link") or n.endswith("_url"):
         return "URL"
-    if vals and all(re.match(r"^-?\d+(\.\d+)?$", v) for v in vals):
+    if vals and "number" not in n and all(re.match(r"^-?\d+(\.\d+)?$", v) for v in vals):
         return "NUMBER"
     return "RICH_TEXT"
 
@@ -1123,6 +1597,8 @@ def table_payload(path, name, limit=None):
                 continue
             if types[c] == "NUMBER":
                 props[prop(c)] = float(v) if "." in v else int(v)
+            elif types[c].startswith("SELECT"):
+                props[prop(c)] = v.replace("'", "").replace(",", "")
             elif types[c] == "EMAIL":
                 em = EMAIL_RE.search(v)
                 if em:
@@ -1173,6 +1649,25 @@ def main(argv=None):
     s.add_argument("--source", default="lead list")
     s.add_argument("--limit", type=int)
     s.add_argument("--at")
+    fs = sub.add_parser("fleet-search", help="the once- or twice-a-month search for fleet businesses")
+    fsub = fs.add_subparsers(dest="fleet_cmd", required=True)
+    for name in ("run", "start"):
+        f = fsub.add_parser(name)
+        f.add_argument("--radius", type=float, help="miles from the dealership (default in fleet_search.json)")
+        f.add_argument("--categories", nargs="+", help="only these segments, e.g. landscaping construction")
+        f.add_argument("--part", help="1/2 or 2/2: split the towns across two runs a month")
+        f.add_argument("--at")
+        if name == "run":
+            f.add_argument("--scraper", help="path to the google-maps-scraper program")
+            f.add_argument("--dry-run", action="store_true")
+            f.add_argument("--no-enrich", action="store_true")
+            f.add_argument("--no-safer", action="store_true")
+    f = fsub.add_parser("finish")
+    f.add_argument("--folder", required=True, help="the closer/fleet_search/<date> folder")
+    f.add_argument("--radius", type=float)
+    f.add_argument("--no-enrich", action="store_true")
+    f.add_argument("--no-safer", action="store_true")
+    f.add_argument("--at")
     s = sub.add_parser("enrich")
     s.add_argument("--id", help="one profile; leave out to look up every profile not checked yet")
     s.add_argument("--refresh", action="store_true", help="look up again even if checked before")
@@ -1236,7 +1731,9 @@ def main(argv=None):
     try:
         {"setup": lambda: cmd_setup(p, a), "add": lambda: cmd_add(p, a, segments),
          "consent": lambda: cmd_consent(p, a), "import": lambda: cmd_import(p, a, segments),
-         "enrich": lambda: cmd_enrich(p, a), "note": lambda: cmd_note(p, a), "show": lambda: cmd_show(p, a),
+         "enrich": lambda: cmd_enrich(p, a),
+         "fleet-search": lambda: {"run": lambda: cmd_fleet_run(p, a, segments), "start": lambda: cmd_fleet_start(p, a),
+                                  "finish": lambda: cmd_fleet_finish(p, a, segments)}[a.fleet_cmd](), "note": lambda: cmd_note(p, a), "show": lambda: cmd_show(p, a),
          "plan": lambda: cmd_plan(p, a, segments), "due": lambda: cmd_due(p, a), "next": lambda: cmd_next(p, a),
          "done": lambda: cmd_done(p, a), "skip": lambda: cmd_skip(p, a), "reply": lambda: cmd_reply(p, a),
          "archive": lambda: cmd_archive(p, a), "list": lambda: cmd_list(p, a),

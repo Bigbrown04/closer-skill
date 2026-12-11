@@ -6,14 +6,14 @@
    "channel": "email",
    "purpose": "Opening: one true, specific reason you are writing",
    "subject": "{company}'s {vehicle_word}",
-   "body": "Hi {first},\n\n{personal_line} I handle commercial and fleet accounts at {my_company}, and a lot of {segment_label} owners around {area} tell me {angle}.\n\nWould it be interesting if I sent you some options on {vehicles}, with the upfit already on it? I'll keep it to one page.\n\n{signature}",
+   "body": "Hi {first},\n\n{personal_line} I handle commercial and fleet accounts at {my_company}, and a lot of {segment_label} owners around {area} tell me {angle}.\n\nWould it be interesting if I sent you some options {options_on}? I'll keep it to one page.\n\n{signature}",
    "needs": "email"
   },
   {
    "day": 2,
    "channel": "call",
    "purpose": "Call the business line (manual dial only)",
-   "body": "Opener: \"Hi {first}, it's {me} from {my_company}. I sent you a note about {company}'s {vehicle_word}. Do you have 30 seconds, or is there a better time?\"\nAsk: How many vehicles do you run? What do they drive now? Anything coming due?\nThen: \"Would it make sense if I sent over a couple of options?\"\nVoicemail (under 20 seconds): \"{first}, {me} at {my_company}, {my_phone}. Following up on my note about your {vehicle_word}. No rush, I'll send one more idea by email.\"",
+   "body": "Opener: \"Hi {first}, it's {me} from {my_company}. I sent you a note about {company}'s {vehicle_word}. Do you have 30 seconds, or is there a better time?\"\nAsk: How many vehicles do you run? {ask_vehicles} Anything coming due?\nThen: \"Would it make sense if I sent over a couple of options?\"\nVoicemail (under 20 seconds): \"{first}, {me} at {my_company}, {my_phone}. Following up on my note about your {vehicle_word}. No rush, I'll send one more idea by email.\"",
    "needs": "phone"
   },
   {
@@ -21,7 +21,7 @@
    "channel": "email",
    "purpose": "Give something useful",
    "subject": "Re: {company}'s {vehicle_word}",
-   "body": "Hi {first}, I noticed something that might be useful for {company}: {hook}.\n\n{offer_line}Would it be worth it if I put one together for you to look at? If not, no worries at all.\n\n{signature}",
+   "body": "Hi {first}, I noticed something that might be useful for {company}: {proof_hook}.\n\n{offer_line}Would it be worth it if I put one together for you to look at? If not, no worries at all.\n\n{signature}",
    "needs": "email"
   },
   {
