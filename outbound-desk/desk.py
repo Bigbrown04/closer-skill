@@ -17,6 +17,8 @@ a daily to-do list, and an archive of every past prospect. Standard library only
   archive   end the sequence now and move them to the archive with an outcome
   list      the active list, or --archive for past prospects
   notion    print the lists and every touch as Notion database rows, keyed by Desk ID, for a Notion tool
+  table     turn any lead list CSV (Google Maps scraper results.csv, coldoutboundskills list-builder output,
+            /prospector leads.csv) into a new Notion database: like a new Google Sheets tab, under Outbound Desk
   sheets    print the three lists as Google Sheets rows, ready for a Google Sheets tool to write
             (the CSV files stay the master copy; the Sheet is a mirror you can open on any device)
 
@@ -921,6 +923,70 @@ def cmd_notion(p, a):
     print(json.dumps(payload, indent=1, ensure_ascii=False))
 
 
+TITLE_COLS = ("title", "name", "company", "business", "business name", "domain")
+SKIP_COLS = {"popular_times", "images", "user_reviews", "user_reviews_extended", "reviews_per_rating", "open_hours",
+             "review_collection", "thumbnail", "street_view_url", "complete_address", "owner", "about",
+             "credit_cards_accepted", "reservations", "order_online", "menu", "input_id", "data_id", "cid"}
+MAX_COLS = 25
+
+
+def _col_type(name, values):
+    n = name.lower()
+    vals = [v for v in values if v]
+    if "email" in n:
+        return "EMAIL"
+    if "phone" in n or n in ("tel", "mobile", "cell"):
+        return "PHONE_NUMBER"
+    if n in ("website", "link", "url", "linkedin", "reviews_link") or n.endswith("_url"):
+        return "URL"
+    if vals and all(re.match(r"^-?\d+(\.\d+)?$", v) for v in vals):
+        return "NUMBER"
+    return "RICH_TEXT"
+
+
+def table_payload(path, name, limit=None):
+    """A lead list CSV as a Notion database: a CREATE TABLE schema and one property map per row.
+    Columns full of JSON blobs (photos, review dumps, opening hours) are left out."""
+    with open(path, newline="", encoding="utf-8-sig") as fh:
+        rows = list(csv.DictReader(fh))
+    if limit:
+        rows = rows[:limit]
+    cols = [c for c in (rows[0].keys() if rows else []) if c and c.strip().lower() not in SKIP_COLS]
+    cols = [c for c in cols if not any((r.get(c) or "").lstrip()[:1] in ("[", "{") for r in rows)]
+    title = next((c for c in cols if c.strip().lower() in TITLE_COLS), cols[0] if cols else "Name")
+    others = [c for c in cols if c != title][:MAX_COLS - 1]
+    types = {c: _col_type(c, [(r.get(c) or "").strip() for r in rows]) for c in others}
+
+    def prop(c):
+        return "Row id" if c.strip().lower() in ("id", "url") else c.strip()[:50]
+    schema = ", ".join(['"%s" TITLE' % prop(title)] + ['"%s" %s' % (prop(c), types[c]) for c in others])
+    out = []
+    for r in rows:
+        props = {prop(title): (r.get(title) or "").strip()[:200] or "(no name)"}
+        for c in others:
+            v = (r.get(c) or "").strip()
+            if not v:
+                continue
+            if types[c] == "NUMBER":
+                props[prop(c)] = float(v) if "." in v else int(v)
+            elif types[c] == "EMAIL":
+                em = EMAIL_RE.search(v)
+                if em:
+                    props[prop(c)] = em.group(0).lower()
+            else:
+                props[prop(c)] = v[:1900]
+        out.append(props)
+    return {"title": name, "schema": "CREATE TABLE (%s)" % schema, "rows": out, "row_count": len(out),
+            "left_out": [c for c in (rows[0].keys() if rows else []) if c not in cols]}
+
+
+def cmd_table(p, a):
+    s = read_json(p["settings"], {}) or {}
+    payload = table_payload(a.file, a.name, a.limit)
+    payload["parent_page"] = (s.get("notion") or {}).get("page")
+    print(json.dumps(payload, indent=1, ensure_ascii=False))
+
+
 def cmd_sheets(p, a):
     payload = sheets_payload(p, mark=a.mark_synced)
     if not payload["spreadsheet_id"]:
@@ -993,6 +1059,10 @@ def main(argv=None):
     s = sub.add_parser("list")
     s.add_argument("--archive", action="store_true")
     sub.add_parser("notion")
+    s = sub.add_parser("table")
+    s.add_argument("--file", required=True)
+    s.add_argument("--name", required=True, help='the new database name, e.g. "Landscapers, Freehold, Dec 2026"')
+    s.add_argument("--limit", type=int)
     s = sub.add_parser("sheets")
     s.add_argument("--mark-synced", action="store_true", help="run this after the Sheet was written")
     a = ap.parse_args(argv)
@@ -1004,7 +1074,8 @@ def main(argv=None):
          "plan": lambda: cmd_plan(p, a, segments), "due": lambda: cmd_due(p, a), "next": lambda: cmd_next(p, a),
          "done": lambda: cmd_done(p, a), "skip": lambda: cmd_skip(p, a), "reply": lambda: cmd_reply(p, a),
          "archive": lambda: cmd_archive(p, a), "list": lambda: cmd_list(p, a),
-         "sheets": lambda: cmd_sheets(p, a), "notion": lambda: cmd_notion(p, a)}[a.cmd]()
+         "sheets": lambda: cmd_sheets(p, a), "notion": lambda: cmd_notion(p, a),
+         "table": lambda: cmd_table(p, a)}[a.cmd]()
     except DeskError as e:
         print(e, file=sys.stderr)
         return 1

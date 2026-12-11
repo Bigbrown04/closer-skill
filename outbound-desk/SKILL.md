@@ -41,6 +41,7 @@ python3 "${CLAUDE_SKILL_DIR}/desk.py" sheets
 python3 "${CLAUDE_SKILL_DIR}/desk.py" sheets --mark-synced > /dev/null
 python3 "${CLAUDE_SKILL_DIR}/desk.py" setup --notion page=<id> active=<id> archive=<id> dnc=<id> touches=<id>
 python3 "${CLAUDE_SKILL_DIR}/desk.py" notion
+python3 "${CLAUDE_SKILL_DIR}/desk.py" table --file results.csv --name "Landscapers, Freehold, Dec 2026"
 python3 "${CLAUDE_SKILL_DIR}/desk.py" import --file results.csv --source "Google Maps scraper"
 python3 "${CLAUDE_SKILL_DIR}/desk.py" consent --id <id> --email-status safe
 ```
@@ -97,7 +98,7 @@ python3 "${CLAUDE_SKILL_DIR}/desk.py" consent --id <id> --email-status safe
    `completed-no-reply`. The archive is the record of every past outbound prospect: never delete rows.
    `list --archive` shows it; a `recontact` date there is a good list for `/win-back` later.
 
-10. **Sync to Google Sheets.** The CSV files are the master copy; a Google Sheet mirrors them so the
+10. **Sync to Google Sheets (optional; Notion, step 11, is the default).** The CSV files are the master copy; a Google Sheet mirrors them so the
     user can see the lists on a tablet or phone. After any change (or when asked to "sync"), run
     `desk.py sheets`. It prints the spreadsheet id and three tabs (`Active`, `Archive`, `Do Not Contact`),
     each as rows starting at `A1`. Write each tab with a Google Sheets tool (the `mcp-google-sheets`
@@ -122,6 +123,16 @@ python3 "${CLAUDE_SKILL_DIR}/desk.py" consent --id <id> --email-status safe
     - The CSV files win. If the user edited something in Notion, tell them it gets overwritten and make the
       change through `desk.py` instead.
 
+12. **Lead lists into Notion, instead of Google Sheets.** Any plugin that hands you a list as a CSV (the
+    Google Maps scraper's `results.csv`, `coldoutboundskills` list-builder's final CSV, `/prospector`'s
+    `closer/leads.csv`) becomes its own new Notion database under the Outbound Desk page, the way a list
+    would get its own Google Sheets tab. Ask the user what to call it, then run `desk.py table --file
+    <csv> --name "<name>"`. Create the database inline under `parent_page` with the printed `schema` and
+    `title`, then add the `rows` in batches of up to 100. Tell the user how many rows went in and which
+    columns were left out (photos, review dumps and other blobs). When a plugin offers to write to a
+    Google Sheet, choose its CSV output instead and bring it here. To start sequences from that list,
+    `desk.py import` the same CSV and plan the best ones one at a time.
+
 ## Works with the user's other plugins
 
 Hand off by name when the plugin is installed; when it isn't, say what it would do and carry on.
@@ -136,7 +147,7 @@ Hand off by name when the plugin is installed; when it isn't, say what it would 
 | A hook for step 3 | `last30days` | What fleet owners in their trade are talking about this month, for one true, current line. |
 | They book | `/scheduler`, then archive as `appointment-set` | Calendar invite, no double-booking. |
 | Months later | `/win-back` with the archive's `recontact` dates | One honest try at the right time. |
-| Lists outside Claude | `mcp-google-sheets` (step 10) and Notion (step 11) | The same lists on the user's tablet. |
+| Lists outside Claude | Notion (steps 11 and 12), or `mcp-google-sheets` (step 10) | The same lists on the user's tablet. `coldoutboundskills` list-builder: pick its CSV destination, not the Sheet, then step 12. |
 
 ## Rules it enforces
 

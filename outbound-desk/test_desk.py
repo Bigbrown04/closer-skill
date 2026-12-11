@@ -226,6 +226,26 @@ class Import(DeskTest):
         self.assertNotIn("email", [s["channel"] for s in seq["steps"]])
 
 
+class Table(DeskTest):
+    def test_scraper_csv_becomes_a_notion_table(self):
+        path = os.path.join(self.dir, "results.csv")
+        with open(path, "w") as fh:
+            fh.write("input_id,title,category,website,phone,review_count,emails,images\n"
+                     "1,Shore Line Plumbing,Plumber,https://shoreline.example,(732) 555-0111,40,"
+                     "office@shoreline.example,\"[{\"\"url\"\": \"\"x\"\"}]\"\n"
+                     "2,Green Acres,Landscaper,,,12,,[]\n")
+        pay = D.table_payload(path, "Plumbers Dec 2026")
+        self.assertTrue(pay["schema"].startswith('CREATE TABLE ("title" TITLE'))
+        self.assertIn('"website" URL', pay["schema"])
+        self.assertIn('"phone" PHONE_NUMBER', pay["schema"])
+        self.assertIn('"review_count" NUMBER', pay["schema"])
+        self.assertIn('"emails" EMAIL', pay["schema"])
+        self.assertNotIn("images", pay["schema"])
+        self.assertEqual(pay["rows"][0]["review_count"], 40)
+        self.assertNotIn("website", pay["rows"][1])
+        self.assertEqual(pay["row_count"], 2)
+
+
 class Notion(DeskTest):
     def test_payload_moves_prospect_and_keeps_touches(self):
         self.run_cmd("setup", "--notion", "active=a1", "archive=b2", "dnc=c3", "touches=d4", "page=e5")
