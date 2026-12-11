@@ -94,11 +94,13 @@ accounts) and Claude in Chrome (the coach reads Google Meet's live captions).
     line of recent news from `/last30days` for the ones you pick. It also finds the vehicles they really
     drive (from roadside inspection records or their own website),
     shows the proof, and lists the comparable Chevy next to each one. Emails only name vehicles with proof.
-11. Say "run the fleet search, part 1" (then part 2, 3 and 4 on later weeks). It pulls every truck-owning
-    business in a quarter of the towns within 20 miles from free government USDOT data, then adds van-only
-    shops through Google's official Places API on its free tier (it stops itself before the free limit),
-    looks up their trucks and vehicles, skips anyone you've already worked, and gives you a list sorted by
-    category in Notion. No scraping, so nothing for Google to block. It runs on your home computer.
+11. Once a month, say "run the monthly fleet search". It pulls every truck-owning business within 20 miles
+    from free government USDOT data, then adds van-only shops through Google's official Places API until
+    the month's free searches are used up (it stops itself before the free limit). It checks them 10 at a
+    time (trucks, proven vehicles, a tier: A, B, C or Van) and puts them all in a Fleet Master List in
+    Notion. Nothing starts a sequence until you say "pull 100 leads": then 100 come off the master list,
+    about 1 in 6 of them C, the rest A first, then B, then Van. No scraping, so nothing for Google to block.
+    It runs on your home computer.
 12. Any lead list a plugin gives you as a CSV (the Maps scraper, coldoutboundskills' list builder) can become
     its own new table in Notion under Outbound Desk, the way it would get a new tab in Google Sheets. Say
     "put this list in Notion" and give it a name.

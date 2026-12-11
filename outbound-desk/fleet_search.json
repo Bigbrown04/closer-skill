@@ -7,10 +7,10 @@
   "radius_miles": 20
  },
  "batch": {
-  "new_per_week": 150,
-  "part_split": 4,
-  "_about": "How big each weekly run is. Run one quarter of the towns a week (--part 1/4, 2/4, 3/4, 4/4), so every town is searched once a month. Each search reads up to 3 pages (60 businesses); a second or third page is only fetched when Google has more, and the desk stops at monthly_cap, so the batch size never changes the Google bill. Of what comes back, new_per_week businesses are marked This week to start a sequence: c_slots of them (25) are one-truck C businesses, and the rest (125) are A first, then B, then Van. Slots one group can't fill go to the other. Everyone else is marked Later and stays in that week's fleet_search.csv. Tiers: A = 5+ vehicles or growing (DOT truck count went up, or their website mentions hiring or a new location), B = 2 to 4, C = 1, Van = count unknown. Daily touch load once three weekly batches overlap is about new_per_week x 7 / 6 workdays: 150 a week is about 175 a day. Use --take N for one run.",
-  "c_slots": 25
+  "pull_size": 100,
+  "c_share": 0.1667,
+  "check_size": 10,
+  "_about": "Once a month (fleet-search month, when you ask), the whole 20-mile area is searched until the free Google searches for the month are used up (monthly_cap). Every business found is then checked check_size (10) at a time and added to the master list (closer/fleet_master.csv, the Fleet Master List in Notion), saved after every batch. Nothing starts a sequence there. desk.py pull --count 100 moves leads into sequences when you ask, keeping the tier mix: c_share (1 in 6, from the 25 of 150 rule) are one-truck C businesses, the rest A first, then B, then Van. Slots one group can't fill go to the other. Ask for the next pull once you've done the first touch on the last one."
  },
  "categories": {
   "landscaping": [

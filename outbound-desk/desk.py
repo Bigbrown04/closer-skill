@@ -44,9 +44,11 @@ Files (all in ./closer/ unless --dir says otherwise):
 """
 
 import argparse
+import contextlib
 import csv
 import datetime
 import importlib.util
+import io
 import json
 import os
 import re
@@ -1008,19 +1010,35 @@ def _recently_worked(p, days=180):
     return ids
 
 
+LIST_COLS = ("Business", "Tier", "Tier why", "Category", "Town", "Miles", "Phone", "Email", "Website", "DOT number",
+             "Trucks", "Drivers", "Vehicles found", "Chevy comparable", "Vehicle proof", "Google rating", "Reviews",
+             "Desk ID")
+MASTER_COLS = ("Desk ID", "Business", "Tier", "Tier why", "Status", "Found", "Pulled") + LIST_COLS[3:-1]
+
+
+def seg_labels(segments):
+    return {k: v.get("short", v["label"]) for k, v in segments.items() if not k.startswith("_")}
+
+
+def _f(v, default):
+    try:
+        return float(v)
+    except (TypeError, ValueError):
+        return default
+
+
 def batch_rank(x):
-    trucks = x["Trucks"] if isinstance(x["Trucks"], (int, float)) else 0
-    return (TIER_ORDER.get(x["Tier"], 9), 0 if x["Vehicles found"] else 1, -trucks, 0 if x["Phone"] else 1,
-            0 if x["Email"] else 1, x["Miles"] if isinstance(x["Miles"], (int, float)) else 99)
+    return (TIER_ORDER.get(x["Tier"], 9), 0 if x.get("Vehicles found") else 1, -_f(x.get("Trucks"), 0),
+            0 if x.get("Phone") else 1, 0 if x.get("Email") else 1, _f(x.get("Miles"), 99))
 
 
 def pick_batch(out, cfg, take=None):
-    """Mark each row's Batch: This week or Later. new_per_week rows start this week: c_slots of them are
-    one-truck (C) businesses, the rest A, then B, then Van, best first. Slots one group can't fill go
-    to the other. --take N scales both shares (--take 60 with 150/25 keeps 10 for C)."""
+    """Mark each row's Batch: This week or Later. take rows (default batch.pull_size) are picked: c_share
+    of them (1 in 6) are one-truck (C) businesses, the rest A, then B, then Van, best first. Slots one
+    group can't fill go to the other. A pull of 100 is about 83 A/B/Van and 17 C."""
     batch = cfg.get("batch") or {}
-    take = take if take is not None else batch.get("new_per_week", 150)
-    c_slots = round(take * batch.get("c_slots", 25) / max(1, batch.get("new_per_week", 150)))
+    take = take if take is not None else batch.get("pull_size", 100)
+    c_slots = round(take * batch.get("c_share", 25 / 150))
     ranked = sorted(out, key=batch_rank)
     big = [r for r in ranked if r["Tier"] != "C"]
     small = [r for r in ranked if r["Tier"] == "C"]
@@ -1033,17 +1051,12 @@ def pick_batch(out, cfg, take=None):
     return take, c_slots
 
 
-def cmd_fleet_finish(p, a, segments):
-    cfg = read_json(FLEET_SEARCH)
-    folder = a.folder
-    results = os.path.join(folder, "results.csv")
-    if not os.path.exists(results):
-        raise DeskError("No results.csv in %s yet." % folder)
-    with open(results, newline="", encoding="utf-8-sig") as fh:
-        rows = list(csv.DictReader(fh))
-    home, radius = cfg["home"], a.radius or cfg["home"]["radius_miles"]
+def filter_results(p, cfg, rows, radius, skip_ids=()):
+    """One row per business: drops repeats, closed, too far, worked recently, on the 3-month track,
+    already in skip_ids (e.g. the master list), and anyone on Do Not Contact. Returns (keep, why_out)."""
+    home = cfg["home"]
     seen, keep, why_out = set(), [], {"duplicate": 0, "too far": 0, "closed": 0, "worked recently": 0,
-                                     "do not contact": 0}
+                                     "already on the master list": 0, "do not contact": 0}
     busy = _recently_worked(p)
     for r in rows:
         key = r.get("place_id") or r.get("cid") or slug((r.get("title") or "") + (r.get("phone") or ""))
@@ -1069,11 +1082,177 @@ def cmd_fleet_finish(p, a, segments):
         if pid in busy:
             why_out["worked recently"] += 1
             continue
+        if pid in skip_ids:
+            why_out["already on the master list"] += 1
+            continue
         if on_dnc(p, {"email": (EMAIL_RE.search(r.get("emails") or "") or [None])[0] if r.get("emails") else None,
                       "phone": r.get("phone")}):
             why_out["do not contact"] += 1
             continue
         keep.append(r)
+    return keep, why_out
+
+
+def listing_row(p, r, pid, cfg, labels):
+    """One business as a list row: tier, contact info, trucks and the vehicles we can prove."""
+    home = cfg["home"]
+    prof = load_profile(p, pid)
+    fm = prof.get("fmcsa") or {}
+    found, chevy, proof = vehicle_summary(all_vehicles(prof))
+    try:
+        dist = round(miles(home["lat"], home["lon"], float(r["latitude"]), float(r["longitude"])), 1)
+    except (KeyError, TypeError, ValueError):
+        dist = ""
+    tier, tier_why = fleet_tier(prof)
+    return {"Business": prof.get("company"), "Tier": tier, "Tier why": tier_why,
+            "Category": labels.get(prof["segment"], prof["segment"]),
+            "Town": (r.get("input_id") or "|").split("|")[-1] or prof.get("city") or "", "Miles": dist,
+            "Phone": prof.get("phone") or "", "Email": prof.get("email") or "",
+            "Website": prof.get("website") or "", "DOT number": fm.get("dot_number") or "",
+            "Trucks": fm.get("power_units") if fm.get("power_units") is not None else "",
+            "Drivers": fm.get("drivers") if fm.get("drivers") is not None else "",
+            "Vehicles found": found, "Chevy comparable": chevy, "Vehicle proof": proof,
+            "Google rating": r.get("review_rating") or "", "Reviews": r.get("review_count") or "",
+            "Desk ID": pid}
+
+
+def read_results(folder):
+    results = os.path.join(folder, "results.csv")
+    if not os.path.exists(results):
+        raise DeskError("No results.csv in %s yet." % folder)
+    with open(results, newline="", encoding="utf-8-sig") as fh:
+        return list(csv.DictReader(fh))
+
+
+def master_path(p):
+    return os.path.join(p["base"], "fleet_master.csv")
+
+
+def cmd_fleet_month(p, a, segments):
+    """The once-a-month search: every town, every category, until the free Google searches for the
+    month are used up. Then each business is checked 10 at a time and added to the master list, which
+    is saved after every batch, so a stop halfway loses nothing (run it again with --folder to finish)."""
+    cfg = read_json(FLEET_SEARCH)
+    radius = a.radius or cfg["home"]["radius_miles"]
+    when = a.at or datetime.date.today().isoformat()
+    size = a.batch_size or (cfg.get("batch") or {}).get("check_size", 10)
+    if a.folder:
+        folder = a.folder
+    else:
+        towns = search_towns(cfg, radius)
+        folder = os.path.join(p["base"], "fleet_search", when)
+        cats = len([c for c in cfg["places_queries"] if not a.categories or c in a.categories])
+        gp = cfg.get("google_places") or {}
+        left = max(0, gp.get("monthly_cap", 900) - places_usage(p, when[:7]))
+        print("Monthly fleet search: %d towns within %s miles, %d categories. Google searches left this month: "
+              "%d of %d." % (len(towns), radius, cats, left, gp.get("monthly_cap", 900)))
+        if a.dry_run:
+            print("Would check USDOT carriers in every town, then search Google until the %d left are used, then "
+                  "check the businesses %d at a time into the master list." % (left, size))
+            return
+        os.makedirs(folder, exist_ok=True)
+        rows = []
+        try:
+            got = usdot_area_rows(cfg, towns, segments)
+            print("USDOT carriers: %d" % len(got))
+            rows += got
+        except Exception as e:
+            print("USDOT list failed (%s); carrying on with Google." % e.__class__.__name__)
+        key = os.environ.get("GOOGLE_PLACES_API_KEY") or (read_json(p["settings"], {}) or {}).get("places_key")
+        if not key:
+            print("Google Places skipped: set GOOGLE_PLACES_API_KEY (free tier, see SKILL.md step 14).")
+        else:
+            got, stopped = places_rows(p, cfg, towns, a.categories, key, when[:7])
+            print("Google Places results: %d (%d searches used this month%s)" % (
+                len(got), places_usage(p, when[:7]), ", all of the free allowance" if stopped else ""))
+            rows += got
+        write_csv(os.path.join(folder, "results.csv"), RESULT_COLS, rows)
+    rows = read_results(folder)
+    master = read_csv(master_path(p))
+    have = {r["Desk ID"] for r in master}
+    keep, why_out = filter_results(p, cfg, rows, radius, skip_ids=have)
+    print("%d businesses to check. Left out: %s." % (
+        len(keep), ", ".join("%d %s" % (n, k) for k, n in why_out.items() if n) or "none"))
+    labels = seg_labels(segments)
+
+    def seg_of(r):
+        return (r.get("input_id") or "").split("|")[0] or None
+    added = 0
+    for b in range(0, len(keep), size):
+        chunk = keep[b:b + size]
+        _, _, _, ids = import_rows(p, chunk, "Fleet search %s" % when, segments, when, seg_of)
+        if not a.no_enrich:
+            enrich_many(p, ids, use_safer=not a.no_safer, quiet=True)
+        tiers = {}
+        for r, pid in zip([r for r in chunk if r.get("title")], ids):
+            if pid in have:
+                continue
+            row = listing_row(p, r, pid, cfg, labels)
+            row.update(Status="Ready", Found=when, Pulled="")
+            master.append(row)
+            have.add(pid)
+            added += 1
+            tiers[row["Tier"]] = tiers.get(row["Tier"], 0) + 1
+        write_csv(master_path(p), MASTER_COLS, master)
+        print("  Batch %d: %d checked (%s)" % (b // size + 1, len(chunk),
+                                               ", ".join("%s %d" % (t, tiers[t]) for t in sorted(
+                                                   tiers, key=lambda t: TIER_ORDER.get(t, 9))) or "none new"))
+    ready = [r for r in master if r["Status"] == "Ready"]
+    counts = {}
+    for r in ready:
+        counts[r["Tier"]] = counts.get(r["Tier"], 0) + 1
+    print("Master list: %d added this run, %d ready to pull (%s), %d in all. Saved %s" % (
+        added, len(ready), ", ".join("%s %d" % (t, counts[t]) for t in sorted(counts, key=lambda t: TIER_ORDER.get(t, 9))),
+        len(master), master_path(p)))
+    print("Next: desk.py notion (sync the Master List), then desk.py pull --count 100 when you're ready.")
+
+
+def cmd_pull(p, a, segments):
+    """Move leads from the master list into sequences, keeping the tier mix (pick_batch)."""
+    cfg = read_json(FLEET_SEARCH)
+    master = read_csv(master_path(p))
+    if not master:
+        raise DeskError("The master list is empty. Run desk.py fleet-search month first.")
+    last = sorted({r["Pulled"] for r in master if r.get("Pulled")})
+    if last:
+        prev = {r["Desk ID"] for r in master if r.get("Pulled") == last[-1] and r["Status"] == "In sequence"}
+        waiting = [r for r in read_csv(p["active"]) if r["id"] in prev and r["steps_done"] in ("", "0")]
+        if waiting:
+            print("Heads up: %d from the %s pull haven't had their first touch yet." % (len(waiting), last[-1]))
+    ready = [r for r in master if r["Status"] == "Ready"]
+    pick_batch(ready, cfg, a.count)
+    chosen = sorted([r for r in ready if r["Batch"] == "This week"], key=batch_rank)
+    when = a.start or datetime.date.today().isoformat()
+    started, skipped, tiers = 0, [], {}
+    for r in chosen:
+        pa = argparse.Namespace(id=r["Desk ID"], start=when, offer=None, replace=False, refollow=False)
+        out = io.StringIO()
+        try:
+            with contextlib.redirect_stdout(out):
+                cmd_plan(p, pa, segments)
+            r["Status"], r["Pulled"] = "In sequence", when
+            started += 1
+            tiers[r["Tier"]] = tiers.get(r["Tier"], 0) + 1
+        except DeskError as e:
+            r["Status"], r["Pulled"] = ("Do not contact" if "do-not-contact" in str(e) else "No contact info"), when
+            skipped.append("%s (%s)" % (r["Business"], r["Status"]))
+    for r in master:
+        r.pop("Batch", None)
+    write_csv(master_path(p), MASTER_COLS, master)
+    print("Pulled %d into sequences starting %s: %s." % (started, when, ", ".join(
+        "%s %d" % (t, tiers[t]) for t in sorted(tiers, key=lambda t: TIER_ORDER.get(t, 9))) or "none"))
+    if skipped:
+        print("Left out (marked on the master list): " + "; ".join(skipped))
+    print("%d still ready on the master list." % sum(1 for r in master if r["Status"] == "Ready"))
+    print("Next: desk.py notion to sync, then desk.py due each morning.")
+
+
+def cmd_fleet_finish(p, a, segments):
+    cfg = read_json(FLEET_SEARCH)
+    folder = a.folder
+    rows = read_results(folder)
+    radius = a.radius or cfg["home"]["radius_miles"]
+    keep, why_out = filter_results(p, cfg, rows, radius)
 
     def seg_of(r):
         return (r.get("input_id") or "").split("|")[0] or None
@@ -1084,28 +1263,9 @@ def cmd_fleet_finish(p, a, segments):
     if not a.no_enrich:
         print("Looking each one up in USDOT carrier data, inspection records and their website for vehicles...")
         enrich_many(p, touched, use_safer=not a.no_safer, quiet=True)
-    labels = {k: v.get("short", v["label"]) for k, v in segments.items() if not k.startswith("_")}
-    cols = ["Business", "Tier", "Tier why", "Category", "Town", "Miles", "Phone", "Email", "Website", "DOT number", "Trucks", "Drivers",
-            "Vehicles found", "Chevy comparable", "Vehicle proof", "Google rating", "Reviews", "Desk ID"]
-    out = []
-    for r, pid in zip([r for r in keep if r.get("title")], touched):
-        prof = load_profile(p, pid)
-        fm = prof.get("fmcsa") or {}
-        found, chevy, proof = vehicle_summary(all_vehicles(prof))
-        try:
-            dist = round(miles(home["lat"], home["lon"], float(r["latitude"]), float(r["longitude"])), 1)
-        except (KeyError, TypeError, ValueError):
-            dist = ""
-        tier, tier_why = fleet_tier(prof)
-        out.append({"Business": prof.get("company"), "Tier": tier, "Tier why": tier_why, "Category": labels.get(prof["segment"], prof["segment"]),
-                    "Town": (r.get("input_id") or "|").split("|")[-1] or prof.get("city") or "", "Miles": dist,
-                    "Phone": prof.get("phone") or "", "Email": prof.get("email") or "",
-                    "Website": prof.get("website") or "", "DOT number": fm.get("dot_number") or "",
-                    "Trucks": fm.get("power_units") if fm.get("power_units") is not None else "",
-                    "Drivers": fm.get("drivers") if fm.get("drivers") is not None else "",
-                    "Vehicles found": found, "Chevy comparable": chevy, "Vehicle proof": proof,
-                    "Google rating": r.get("review_rating") or "", "Reviews": r.get("review_count") or "",
-                    "Desk ID": pid})
+    labels = seg_labels(segments)
+    cols = list(LIST_COLS)
+    out = [listing_row(p, r, pid, cfg, labels) for r, pid in zip([r for r in keep if r.get("title")], touched)]
     # The weekly batch: see pick_batch. The rest wait as "Later" instead of being lost.
     take, c_slots = pick_batch(out, cfg, getattr(a, "take", None))
     rank = batch_rank
@@ -1728,7 +1888,7 @@ def sheets_payload(p, mark=False):
     return {"spreadsheet_id": s.get("sheet_id"), "tabs": tabs}
 
 
-NOTION_DBS = ("page", "active", "archive", "dnc", "touches")
+NOTION_DBS = ("page", "active", "archive", "dnc", "touches", "master")
 
 
 def _num(v):
@@ -1818,7 +1978,20 @@ def notion_payload(p):
                  "Phone": r["phone"] or None, "What they said": r["said"]}
         _date(props, "Date", r["date"])
         dnc.append(props)
+    master = []
+    for r in read_csv(master_path(p)):
+        props = {"Business": r["Business"], "Desk ID": r["Desk ID"], "Tier": r["Tier"] or None,
+                 "Tier why": (r["Tier why"] or "")[:1900], "Status": r["Status"] or None,
+                 "Category": r["Category"] or None, "Town": r["Town"] or None, "Miles": _f(r["Miles"], None),
+                 "Phone": r["Phone"] or None, "Email": r["Email"] or None, "Website": r["Website"] or None,
+                 "DOT number": r["DOT number"] or None, "Trucks": _num(r["Trucks"]), "Drivers": _num(r["Drivers"]),
+                 "Vehicles found": r["Vehicles found"] or None, "Chevy comparable": (r["Chevy comparable"] or "")[:1900],
+                 "Vehicle proof": (r["Vehicle proof"] or "")[:1900]}
+        _date(props, "Found", r["Found"])
+        _date(props, "Pulled", r["Pulled"])
+        master.append(props)
     return {"notion": s.get("notion", {}), "active": active, "archive": archive, "do_not_contact": dnc,
+            "master": master,
             "touches": touches(p), "active_ids": [r["Desk ID"] for r in active]}
 
 
@@ -1950,14 +2123,26 @@ def main(argv=None):
             f.add_argument("--dry-run", action="store_true")
             f.add_argument("--no-enrich", action="store_true")
             f.add_argument("--no-safer", action="store_true")
-            f.add_argument("--take", type=int, help="how many to mark This week (default batch.new_per_week)")
+            f.add_argument("--take", type=int, help="how many to mark This week (default batch.pull_size)")
+    f = fsub.add_parser("month", help="the monthly search: whole area, checked 10 at a time, into the master list")
+    f.add_argument("--radius", type=float)
+    f.add_argument("--categories", nargs="+")
+    f.add_argument("--batch-size", type=int, help="businesses checked per batch (default 10)")
+    f.add_argument("--folder", help="finish an earlier run that stopped partway (its closer/fleet_search/<date>)")
+    f.add_argument("--dry-run", action="store_true")
+    f.add_argument("--no-enrich", action="store_true")
+    f.add_argument("--no-safer", action="store_true")
+    f.add_argument("--at")
     f = fsub.add_parser("finish")
-    f.add_argument("--take", type=int, help="how many to mark This week (default batch.new_per_week)")
+    f.add_argument("--take", type=int, help="how many to mark This week (default batch.pull_size)")
     f.add_argument("--folder", required=True, help="the closer/fleet_search/<date> folder")
     f.add_argument("--radius", type=float)
     f.add_argument("--no-enrich", action="store_true")
     f.add_argument("--no-safer", action="store_true")
     f.add_argument("--at")
+    s = sub.add_parser("pull", help="move leads from the master list into sequences, keeping the tier mix")
+    s.add_argument("--count", type=int, help="how many (default batch.pull_size, 100)")
+    s.add_argument("--start", help="first day of their sequences (default today)")
     s = sub.add_parser("enrich")
     s.add_argument("--id", help="one profile; leave out to look up every profile not checked yet")
     s.add_argument("--refresh", action="store_true", help="look up again even if checked before")
@@ -2025,7 +2210,9 @@ def main(argv=None):
          "consent": lambda: cmd_consent(p, a), "import": lambda: cmd_import(p, a, segments),
          "enrich": lambda: cmd_enrich(p, a),
          "fleet-search": lambda: {"run": lambda: cmd_fleet_run(p, a, segments), "start": lambda: cmd_fleet_start(p, a),
-                                  "finish": lambda: cmd_fleet_finish(p, a, segments)}[a.fleet_cmd](), "note": lambda: cmd_note(p, a), "show": lambda: cmd_show(p, a),
+                                  "month": lambda: cmd_fleet_month(p, a, segments),
+                                  "finish": lambda: cmd_fleet_finish(p, a, segments)}[a.fleet_cmd](),
+         "pull": lambda: cmd_pull(p, a, segments), "note": lambda: cmd_note(p, a), "show": lambda: cmd_show(p, a),
          "plan": lambda: cmd_plan(p, a, segments), "due": lambda: cmd_due(p, a), "next": lambda: cmd_next(p, a),
          "done": lambda: cmd_done(p, a), "skip": lambda: cmd_skip(p, a), "reply": lambda: cmd_reply(p, a),
          "archive": lambda: cmd_archive(p, a), "list": lambda: cmd_list(p, a),

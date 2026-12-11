@@ -601,7 +601,7 @@ class TiersAndRefollow(DeskTest):
         self.assertIn("mike-green-acres", D._recently_worked(self.p, days=0))
 
     def test_weekly_batch_keeps_c_slots(self):
-        cfg = {"batch": {"new_per_week": 6, "c_slots": 1}}
+        cfg = {"batch": {"pull_size": 6, "c_share": 1 / 6}}
         rows = [{"Tier": t, "Vehicles found": "", "Trucks": 0, "Phone": "1", "Email": "", "Miles": i}
                 for i, t in enumerate(["C", "C", "Van", "B", "A", "A", "B", "Van", "Van"])]
         D.pick_batch(rows, cfg, None)
@@ -616,6 +616,65 @@ class TiersAndRefollow(DeskTest):
         D.add_dnc(self.p, D.load_profile(self.p, "mike-green-acres"), "stop", "2027-02-01")
         code, out = self.run_cmd("due", "--today", "2027-05-01")
         self.assertIn("RE-FOLLOW-UP DUE (3 months since their last sequence) (0)", out)
+
+
+class MasterList(DeskTest):
+    def test_month_fills_master_list_in_batches_of_ten_until_the_cap(self):
+        n = []
+
+        def post(url, body, headers, timeout=20):
+            n.append(1)
+            i = len(n)
+            return {"places": [{"id": "g%d" % i, "displayName": {"text": "Biz Number %s Plumbing" % chr(64 + i)},
+                                "formattedAddress": "%d Bay Ave, Howell, NJ 07731" % i,
+                                "location": {"latitude": 40.17, "longitude": -74.19},
+                                "nationalPhoneNumber": "(732) 555-01%02d" % i}]}
+        old = D.http_post_json
+        D.http_post_json = post
+        os.environ["GOOGLE_PLACES_API_KEY"] = "dummy-key"
+        try:
+            D.write_json(os.path.join(self.dir, "places_usage.json"), {"2026-12": 878})
+            code, out = self.run_cmd("fleet-search", "month", "--no-enrich", "--no-safer", "--at", "2026-12-15")
+        finally:
+            D.http_post_json = old
+            del os.environ["GOOGLE_PLACES_API_KEY"]
+        self.assertEqual(code, 0, out)
+        self.assertEqual(len(n), 22)  # used every search left this month, then stopped
+        self.assertIn("Batch 3: 2 checked", out)  # 22 businesses, 10 at a time
+        master = D.read_csv(D.master_path(self.p))
+        self.assertEqual(len(master), 22)
+        self.assertEqual({r["Status"] for r in master}, {"Ready"})
+        self.assertEqual(D.read_csv(self.p["active"]), [])  # nothing starts a sequence on its own
+        # finishing the same folder again adds nothing twice
+        code, out = self.run_cmd("fleet-search", "month", "--no-enrich", "--folder",
+                                 os.path.join(self.dir, "fleet_search", "2026-12-15"))
+        self.assertEqual(len(D.read_csv(D.master_path(self.p))), 22)
+        self.assertIn("22 already on the master list", out)
+
+    def test_pull_keeps_the_tier_mix_and_starts_sequences(self):
+        rows = []
+        for tier in ("C", "Van", "B", "A"):
+            for i in range(10):
+                pid = "%s-shop-%d" % (tier.lower(), i)
+                prof = D.new_profile(pid)
+                prof.update(company="%s Shop %d" % (tier, i), segment="landscaping", phone="732-555-01%02d" % i)
+                D.write_json(D.profile_path(self.p, pid), prof)
+                rows.append({"Desk ID": pid, "Business": prof["company"], "Tier": tier, "Status": "Ready",
+                             "Phone": prof["phone"], "Found": "2026-12-15"})
+        D.write_csv(D.master_path(self.p), D.MASTER_COLS, rows)
+        code, out = self.run_cmd("pull", "--count", "12", "--start", "2026-12-16")
+        self.assertEqual(code, 0, out)
+        master = D.read_csv(D.master_path(self.p))
+        pulled = [r for r in master if r["Status"] == "In sequence"]
+        self.assertEqual(len(pulled), 12)
+        self.assertEqual(sorted(r["Tier"] for r in pulled), ["A"] * 10 + ["C"] * 2)  # 1 in 6 for C, A first
+        self.assertEqual(len(D.read_csv(self.p["active"])), 12)
+        code, out = self.run_cmd("pull", "--count", "12", "--start", "2026-12-23")
+        self.assertIn("Heads up: 12 from the 2026-12-16 pull haven't had their first touch yet.", out)
+        tiers = sorted(r["Tier"] for r in D.read_csv(D.master_path(self.p)) if r["Pulled"] == "2026-12-23")
+        self.assertEqual(tiers, ["B"] * 10 + ["C"] * 2)
+        pay = D.notion_payload(self.p)
+        self.assertEqual(len(pay["master"]), 40)
 
 
 if __name__ == "__main__":
