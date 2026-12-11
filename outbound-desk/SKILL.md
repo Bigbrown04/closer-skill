@@ -72,7 +72,11 @@ python3 "${CLAUDE_SKILL_DIR}/desk.py" consent --id <id> --email-status safe
 5. **Plan.** `desk.py plan --id <id> --start <date>` builds the steps: email, call, useful email,
    LinkedIn note, text (only with consent), second call, last email, over 21 days, skipping any channel the
    profile has no contact for. Then make it truly about this customer: rewrite each draft using the notes
-   (their trade-in, their crews, their season, what they asked about) in under 90 words per email. Fill
+   (their trade-in, their crews, their season, what they asked about) in under 90 words per email. Write in the
+   user's voice (the `voice` block in `sequence.json`): open with something true you noticed ("I noticed
+   your lease is ending in a few months"), then ask permission instead of pushing ("Would it be
+   interesting if I sent you some options?"). One question per message, easy to say no to. Only say "I
+   noticed" about something that is in the profile or notes. Fill
    every `[fill: ...]`. Never quote a price, payment, rebate or incentive the sales manager hasn't given
    the user word for word (pass it as `--offer`). Records copied from FOCUS or Mastermind are the
    dealership's customer data: keep them in `closer/`, never paste them anywhere else. Never claim a tax benefit; say "your accountant can

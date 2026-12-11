@@ -358,7 +358,36 @@ def settings(p):
     return s
 
 
-def fill_fields(prof, seg, s, offer):
+def parse_day(text):
+    text = (text or "").strip()
+    for fmt in ("%Y-%m-%d", "%m/%d/%Y", "%m/%d/%y", "%m-%d-%Y", "%b %d, %Y", "%B %d, %Y", "%m/%Y"):
+        try:
+            return datetime.datetime.strptime(text, fmt).date()
+        except ValueError:
+            pass
+    return None
+
+
+def when_phrase(maturity, start):
+    """'in a few months' style wording for a lease or loan end date, counted from the sequence start."""
+    end = parse_day(maturity)
+    if end is None or start is None:
+        return None
+    months = (end.year - start.year) * 12 + end.month - start.month
+    if months < 0:
+        return None
+    if months == 0:
+        return "this month"
+    if months == 1:
+        return "next month"
+    if months <= 5:
+        return "in a few months"
+    if months <= 12:
+        return "in about %d months" % months
+    return None
+
+
+def fill_fields(prof, seg, s, offer, start=None):
     first = (prof.get("name") or "").split()[0] if prof.get("name") else None
     vans = "van" in seg["vehicles"].lower() and "truck" not in seg["vehicles"].lower()
     suv = prof.get("segment") == "professional"
@@ -372,16 +401,22 @@ def fill_fields(prof, seg, s, offer):
                          prof.get("interest")) if x]
     personal = None
     if prof.get("interest"):
-        personal = "Thanks for your interest in the %s." % prof["interest"]
+        personal = "I noticed you were looking at the %s." % prof["interest"]
     elif known:
-        personal = "[fill: one true line about %s, e.g. what you saw: %s]" % (prof.get("company") or "them",
+        personal = "[fill: one true 'I noticed...' line about %s, e.g. from: %s]" % (prof.get("company") or "them",
                                                                            "; ".join(known))
     company = re.sub(r",?\s+(LLC|L\.L\.C\.|Inc\.?|Corp\.?|Co\.|Ltd\.?)$", "", prof.get("company") or "", flags=re.I)
     retail = {k: prof.get(k) for k in ("current_vehicles", "mileage", "maturity", "payments_left", "equity")}
-    if prof.get("maturity"):
-        reason = "your lease is coming up on %s" % prof["maturity"]
+    when = when_phrase(prof.get("maturity"), start)
+    kind = "lease" if "lease" in (prof.get("deal_type") or "lease").lower() else "loan"
+    if prof.get("maturity") and when:
+        reason = "your %s is ending %s" % (kind, when)
+    elif prof.get("maturity"):
+        reason = "your %s is coming up on %s" % (kind, prof["maturity"])
+    elif _num(prof.get("payments_left")) is not None and _num(prof["payments_left"]) <= 6:
+        reason = "you're down to your last few payments"
     elif prof.get("payments_left"):
-        reason = "you're down to about %s payments" % prof["payments_left"]
+        reason = "you have about %s payments left" % prof["payments_left"]
     elif prof.get("equity"):
         reason = "[fill: an honest line on their trade value; never quote the equity number unless it's confirmed]"
     else:
@@ -420,7 +455,7 @@ def has_need(prof, need):
 
 def build_plan(prof, segments, template, s, start, offer=None):
     seg = segments.get(prof.get("segment") or "other", segments["other"])
-    fields = fill_fields(prof, seg, s, offer)
+    fields = fill_fields(prof, seg, s, offer, start)
     steps, n = [], 0
     for t in template[seg.get("sequence", "steps")]:
         if not has_need(prof, t["needs"]):

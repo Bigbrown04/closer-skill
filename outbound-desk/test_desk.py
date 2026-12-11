@@ -88,6 +88,8 @@ class Sequence(DeskTest):
         self.assertIn("1 Main St, Freehold, NJ 07728", first)  # postal address
         self.assertIn("stop", first)  # opt-out
         self.assertNotIn("LLC", seq["steps"][0]["subject"])
+        self.assertIn("I noticed you were looking at the 2027 Silverado", first)
+        self.assertIn("Would it be interesting if I sent you some options", first)
         self.assertEqual(seq["steps"][5]["due"], "2027-01-04")  # day 21
 
     def test_texts_only_with_consent(self):
@@ -163,9 +165,18 @@ class Retail(DeskTest):
         self.run_cmd("plan", "--id", "dana-ortiz", "--start", "2026-12-14")
         seq = D.read_json(os.path.join(self.p["sequences"], "dana-ortiz.json"))
         first = seq["steps"][0]
-        self.assertIn("lease is coming up on 03/14/2027", first["body"])
+        self.assertIn("I noticed your lease is ending in a few months", first["body"])
+        self.assertIn("Would it be interesting if I sent you a few options", first["body"])
         self.assertNotIn("linkedin", [s["channel"] for s in seq["steps"]])
         self.assertNotIn("$389", " ".join(s["body"] for s in seq["steps"]))  # never echoes their payment
+
+    def test_when_phrase(self):
+        start = D.datetime.date(2026, 12, 14)
+        self.assertEqual(D.when_phrase("03/14/2027", start), "in a few months")
+        self.assertEqual(D.when_phrase("2027-01-20", start), "next month")
+        self.assertEqual(D.when_phrase("2027-10-01", start), "in about 10 months")
+        self.assertIsNone(D.when_phrase("2029-01-01", start))
+        self.assertIsNone(D.when_phrase("sometime", start))
 
     def test_mastermind_style_labels(self):
         f, _ = D.parse_paste("Owner: Sam Lee\nEst Equity: $4,200\nLender: Ally\nBPS: 87\nTerm: 72")
