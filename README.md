@@ -55,7 +55,7 @@ accounts) and Claude in Chrome (the coach reads Google Meet's live captions).
 | skill | job | what it does |
 | --- | --- | --- |
 | `record-keeper` | Record Keeper | Logs every email and call for you: syncs your inbox threads with each contact, saves call notes, shows anyone's full history. |
-| `prospector` | Prospector | Finds local businesses from public listings, checks each website for the gap you fix (no booking, not mobile, slow, no ads, no reviews) and writes the cold email. |
+| `prospector` | Prospector | Finds local trade and service businesses that run work trucks, ranks them by fleet signals (trucks or crews on their site, hiring, service area, years in business) and writes the opening email. |
 | `follow-up` | Follow-Up | Follows up until a call is booked: a bump, something useful, a last note. Stops at the first no. |
 | `sales-coach` | Sales Coach | Listens to your call through live captions and tells you what to say next when an objection lands. Reviews the call after. |
 | `contract-writer` | Contract Writer | Turns what was agreed into a plain-English services agreement and PDF, checks the fee against the call, and sends it on your yes. |

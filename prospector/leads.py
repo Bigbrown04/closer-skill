@@ -1,23 +1,23 @@
 #!/usr/bin/env python3
 """Finds new leads and writes the cold outreach. Standard library only.
 
-  audit      checks one business's public website for the gaps you sell a fix for
-             (no online booking, not mobile-friendly, slow, no ads tag, no reviews, no online ordering)
+  audit      checks one business's public website for fleet signals: a trade that runs trucks,
+             trucks or crews mentioned, hiring, a wide service area, commercial work, years in business
   rank       audits every row of a leads CSV, slowly, and ranks them -> closer/leads.json
   add        puts the top leads on the board as contacts + deals (stage lead), skipping anyone suppressed
-  draft      writes the opening email for one lead from the gap it found, with the legal footer
+  draft      writes the opening email for one lead from its strongest fleet signal, with the legal footer
   record     logs the opening AFTER it went out, with your yes word for word (moves the deal to contacted)
 
-    python3 leads.py audit https://harborlanedental.com
-    python3 leads.py rank --csv leads.csv --offer "booking-ready websites"
+    python3 leads.py audit https://greenacreslandscaping.example --type Landscaper
+    python3 leads.py rank --csv leads.csv --offer "Silverado and Express fleet pricing with upfits"
     python3 leads.py add --top 10 --value 2500 --today 2026-10-19
-    python3 leads.py draft --contact dana-harbor-lane
-    python3 leads.py record --contact dana-harbor-lane --text-file /tmp/opening.txt --approval "yes" --at 2026-10-19T09:02
+    python3 leads.py draft --contact mike-green-acres
+    python3 leads.py record --contact mike-green-acres --text-file /tmp/opening.txt --approval "yes" --at 2026-10-19T09:02
 
 A leads CSV has the columns: name, who, type, email, website (and optionally city, phone, notes).
 Find rows from public listings (a Google Maps search, a chamber of commerce list, a directory),
 never from behind a login. The audit reads one public page per site, identifies itself, and waits
-between sites. A tag on a page is a hint, not proof: say "looks like", never "you are not".
+between sites. A signal on a page is a hint, not proof: never claim to know how many trucks they own.
 """
 
 import argparse
@@ -40,29 +40,37 @@ UA = "CloserSkill/1.0 (+https://github.com/Jakeschincariol/closer-skill; one pub
 DAILY_CAP = 50
 SLOW_SECONDS = 4.0
 
-BOOKING = re.compile(r"calendly\.com|acuityscheduling|zocdoc|mindbodyonline|booksy|vagaro|squareup\.com/appointments"
-                     r"|square\.site/book|setmore|simplybook|schedulicity|janeapp|nexhealth|localmed|opencare"
-                     r"|book (an |your )?(appointment|online|now|a class)|schedule (an |your )?(appointment|visit)"
-                     r"|request (an )?appointment|booking", re.I)
-ORDERING = re.compile(r"toasttab|order\.online|square\.site|chownow|olo\.com|doordash|ubereats|grubhub"
-                      r"|order (online|now|ahead|pickup)", re.I)
-ADS = re.compile(r"googleadservices|AW-\d{6,}|gtag\(\s*['\"]config['\"]\s*,\s*['\"]AW-|googleads\.g\.doubleclick", re.I)
-REVIEWS = re.compile(r"aggregateRating|reviewCount|testimonial|reviews|elfsight|birdeye|podium|trustindex", re.I)
-VIEWPORT = re.compile(r"<meta[^>]+name=[\"']viewport[\"'][^>]*>", re.I)
+# Fleet signals: what on a business's own public page suggests it runs (or will add) work trucks or vans.
+TRUCKS = re.compile(r"\bfleet\b|\btrucks?\b|\bvans?\b|pickups?|dump truck|box truck|service vehicles?"
+                    r"|our vehicles|work vehicles|bucket truck|trailers?", re.I)
+CREWS = re.compile(r"\bcrews?\b|technicians|\btechs\b|installers|our team of \d+|\d+\+? (employees|technicians|crews)"
+                   r"|field team|foreman", re.I)
+HIRING = re.compile(r"now hiring|we'?re hiring|join our team|careers|job openings|apply (now|today)"
+                    r"|cdl|driver'?s license required", re.I)
+SERVICE_AREA = re.compile(r"service areas?|areas we serve|serving (all of )?[A-Z][a-z]+|proudly serving"
+                          r"|monmouth|ocean county|middlesex|central (new )?jersey|statewide|tri-?state", re.I)
+COMMERCIAL = re.compile(r"\bcommercial\b|municipal|property management|general contractors?|b2b", re.I)
+ESTABLISHED = re.compile(r"since (19|20)\d\d|established (in )?(19|20)\d\d|est\.? (19|20)\d\d"
+                         r"|\d+\+? years (of experience|in business)|family[- ]owned", re.I)
 TITLE = re.compile(r"<title[^>]*>(.*?)</title>", re.I | re.S)
 
-# reason key -> (score, the plain-English "why")
-GAPS = {
-    "no-booking": (3, "No online booking"),
-    "not-mobile": (3, "Site not mobile-friendly"),
-    "slow": (2, "Site loads in %.0f s"),
-    "no-ads": (2, "No Google Ads tag on the site"),
-    "no-ordering": (2, "No online ordering"),
-    "no-reviews": (1, "No reviews on site"),
-    "no-site": (4, "No website found"),
+# signal key -> (score, the plain-English "why"). Higher score = better fleet prospect.
+SIGNALS = {
+    "trade": (3, "Trade that runs work trucks"),
+    "trucks": (3, "Site mentions trucks, vans or a fleet"),
+    "hiring": (3, "Hiring now (more crew usually means more trucks)"),
+    "crews": (2, "Site mentions crews or technicians"),
+    "service-area": (2, "Covers a wide service area"),
+    "commercial": (1, "Does commercial work"),
+    "established": (1, "Established business"),
+    "no-site": (1, "No website found: call them"),
 }
-NEEDS_BOOKING = re.compile(r"dent|chiro|spa|salon|yoga|gym|fitness|clinic|physio|therapy|vet|groom|barber|studio|med", re.I)
-NEEDS_ORDERING = re.compile(r"bakery|cafe|coffee|restaurant|pizza|deli|kitchen|bar\b|food|catering", re.I)
+GAPS = SIGNALS  # older name, kept so other skills that import it still work
+FLEET_TRADES = re.compile(r"landscap|lawn|tree|hardscap|irrigation|snow|contract|construct|excavat|paving|concrete"
+                          r"|mason|roof|siding|gutter|hvac|heating|plumb|electric|septic|well dril|pest|pool"
+                          r"|fenc|paint|clean|janitor|restor|mov(er|ing)|haul|junk|towing|deliver|courier"
+                          r"|cater|florist|handyman|remodel|home improvement|security|locksmith|glass|solar|flooring",
+                          re.I)
 
 
 def _pipeline():
@@ -93,28 +101,33 @@ def fetch(url, timeout=15):
 
 
 def analyze(page, seconds, business_type=""):
-    """The gaps on one page. page=None means no site could be loaded."""
-    if page is None:
-        k = "no-site"
-        return [{"key": k, "score": GAPS[k][0], "why": GAPS[k][1]}], None
+    """The fleet signals on one page. page=None means no site could be loaded.
+    seconds is accepted for compatibility and not used."""
     found = []
 
-    def gap(key, *fmt):
-        score, why = GAPS[key]
-        found.append({"key": key, "score": score, "why": why % fmt if fmt else why})
+    def sig(key):
+        score, why = SIGNALS[key]
+        found.append({"key": key, "score": score, "why": why})
 
-    if NEEDS_BOOKING.search(business_type or "") and not BOOKING.search(page):
-        gap("no-booking")
-    if NEEDS_ORDERING.search(business_type or "") and not ORDERING.search(page):
-        gap("no-ordering")
-    if not VIEWPORT.search(page):
-        gap("not-mobile")
-    if seconds is not None and seconds >= SLOW_SECONDS:
-        gap("slow", seconds)
-    if not ADS.search(page):
-        gap("no-ads")
-    if not REVIEWS.search(page):
-        gap("no-reviews")
+    if FLEET_TRADES.search(business_type or ""):
+        sig("trade")
+    if page is None:
+        sig("no-site")
+        return sorted(found, key=lambda g: -g["score"]), None
+    text = re.sub(r"<script.*?</script>|<style.*?</style>", " ", page, flags=re.I | re.S)
+    text = htmllib.unescape(re.sub(r"<[^>]+>", " ", text))
+    if TRUCKS.search(text):
+        sig("trucks")
+    if HIRING.search(text):
+        sig("hiring")
+    if CREWS.search(text):
+        sig("crews")
+    if SERVICE_AREA.search(text):
+        sig("service-area")
+    if COMMERCIAL.search(text):
+        sig("commercial")
+    if ESTABLISHED.search(text):
+        sig("established")
     m = TITLE.search(page)
     title = htmllib.unescape(re.sub(r"\s+", " ", m.group(1))).strip() if m else None
     return sorted(found, key=lambda g: -g["score"]), title
@@ -124,7 +137,7 @@ def audit(url, business_type=""):
     try:
         page, secs = fetch(url)
     except (urllib.error.URLError, OSError, ValueError) as e:
-        gaps, _ = analyze(None, None)
+        gaps, _ = analyze(None, None, business_type)
         return {"url": url, "ok": False, "error": str(e)[:120], "gaps": gaps, "title": None, "seconds": None}
     gaps, title = analyze(page, secs, business_type)
     return {"url": url, "ok": True, "gaps": gaps, "title": title, "seconds": round(secs, 1)}
@@ -163,7 +176,7 @@ def add_leads(data, ranked, top, value, today):
         P.upsert_contact(data, id=cid, name=r.get("who") or r["name"], title=r.get("title") or None,
                          company=r["name"], email=email or None, website=r["website"], source="prospector",
                          notes="Why: %s" % (r.get("why") or "-"))
-        P.upsert_deal(data, today, id=P.slug(r["name"]), contact_id=cid, title=r.get("offer") or "New business",
+        P.upsert_deal(data, today, id=P.slug(r["name"]), contact_id=cid, title=r.get("offer") or "Fleet vehicles",
                       stage="lead", value=value, next_step="Opening email: %s" % (r.get("why") or "intro"),
                       gaps=r.get("gaps", []))
         added.append(cid)
@@ -186,7 +199,8 @@ def footer(me):
 def short_name(company):
     """What people call the business in a sentence: "Harbor Lane Dental" -> "Harbor Lane".
     Keeps the full name when trimming would leave a single generic word."""
-    trimmed = re.sub(r"\s+(dental|fitness|co\.?|company|llc|inc\.?|ltd\.?|studio|spa|loft|bakery|group)\s*$", "",
+    trimmed = re.sub(r"\s+(dental|fitness|co\.?|company|llc|inc\.?|ltd\.?|studio|spa|loft|bakery|group"
+                     r"|landscaping|landscape|contractors?|construction|plumbing|electric|hvac|services)\s*$", "",
                      company, flags=re.I).strip()
     return trimmed if len(trimmed.split()) >= 2 else company
 
@@ -238,7 +252,7 @@ def record(data, contact_id, text, approval, when, subject=None):
 
 
 def main(argv=None):
-    p = argparse.ArgumentParser(description="Find leads and write the cold outreach.")
+    p = argparse.ArgumentParser(description="Find fleet leads and write the cold outreach.")
     p.add_argument("--file", default=P.DEFAULT_FILE)
     sub = p.add_subparsers(dest="cmd", required=True)
     s = sub.add_parser("audit")
@@ -271,9 +285,9 @@ def main(argv=None):
             r = audit(a.url, a.type)
             print("%s  %s" % (r["url"], "(%s s)" % r["seconds"] if r["ok"] else "could not load: " + r["error"]))
             for g in r["gaps"]:
-                print("  gap: %s" % g["why"])
+                print("  signal: %s" % g["why"])
             if not r["gaps"]:
-                print("  no gaps found")
+                print("  no fleet signals found")
             return 0
         if a.cmd == "rank":
             rows = read_csv(a.csv)
