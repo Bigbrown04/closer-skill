@@ -224,7 +224,7 @@ class Sheets(DeskTest):
         pay = D.sheets_payload(self.p)
         self.assertEqual(len(pay["tabs"][0]["data"]), 2)
         self.assertEqual(set(pay["tabs"][0]["data"][1]), {""})  # the old row gets blanked
-        self.assertEqual(pay["tabs"][1]["data"][1][-3], "not-interested")
+        self.assertEqual(pay["tabs"][1]["data"][1][-4], "not-interested")
 
 
 class Import(DeskTest):
@@ -526,6 +526,96 @@ class FleetNoScraper(DeskTest):
         self.assertEqual(sorted(r["Batch"] for r in listing), ["Later", "This week"])  # weekly batch size
         self.assertEqual(listing[0]["Batch"], "This week")
         self.assertIn("This week's batch: 1 to start", out)
+
+
+class TiersAndRefollow(DeskTest):
+    def test_tiers(self):
+        prof = D.new_profile("x")
+        prof.update(company="X Co", segment="landscaping")
+        self.assertEqual(D.fleet_tier(prof)[0], "Van")  # nothing known yet
+        prof["fmcsa"] = {"match": "sure", "power_units": 1}
+        self.assertEqual(D.fleet_tier(prof)[0], "C")
+        prof["fmcsa"]["power_units"] = 3
+        self.assertEqual(D.fleet_tier(prof)[0], "B")
+        prof["fmcsa"]["power_units"] = 6
+        self.assertEqual(D.fleet_tier(prof)[0], "A")
+        prof["fmcsa"]["power_units"] = 1
+        prof["growth"] = [{"why": "website says \"now hiring drivers\""}]
+        tier, why = D.fleet_tier(prof)
+        self.assertEqual(tier, "A")
+        self.assertIn("now hiring", why)
+
+    def test_growth_from_dot_count_and_website(self):
+        self.PAGES = {"greenacres": "<p>Family run. Now hiring crew leaders for spring!</p>"}
+        prof = D.new_profile("g")
+        prof.update(company="Green Acres Landscaping", segment="landscaping", website="https://greenacres.example",
+                    fmcsa={"match": "sure", "power_units": 2})
+        D.write_json(D.profile_path(self.p, "g"), prof)
+        old = D.census_lookup
+        D.census_lookup = lambda c, city=None, state="NJ": {"dot_number": "1", "match": "sure", "power_units": 4,
+                                                            "drivers": 4, "last_update": "2026-11-01"}
+        try:
+            D.enrich_profile(self.p, "g", use_safer=False, when="2026-12-11")
+        finally:
+            D.census_lookup = old
+        prof = D.load_profile(self.p, "g")
+        whys = [g["why"] for g in prof["growth"]]
+        self.assertEqual(whys[0], "DOT trucks went from 2 to 4")
+        self.assertIn("Now hiring", whys[1])
+        self.assertEqual(D.fleet_tier(prof)[0], "A")
+
+    def finish(self):
+        self.add_all()
+        self.run_cmd("consent", "--id", "mike-green-acres", "--dnc-checked", "2026-12-11")
+        self.run_cmd("plan", "--id", "mike-green-acres", "--start", "2026-12-14")
+        for n in range(1, 7):
+            self.run_cmd("done", "--id", "mike-green-acres", "--step", str(n), "--approval", "yes",
+                         "--result", "voicemail", "--at", "2027-01-04T10:00")
+
+    def test_no_reply_comes_back_in_three_months_and_repeats(self):
+        self.finish()
+        arch = D.read_csv(self.p["archive"])
+        self.assertEqual(arch[0]["recontact"], "2027-04-04")
+        self.assertEqual(arch[0]["round"], "1")
+        code, out = self.run_cmd("due", "--today", "2027-04-01")
+        self.assertIn("RE-FOLLOW-UP DUE (3 months since their last sequence) (0)", out)
+        code, out = self.run_cmd("due", "--today", "2027-04-05")
+        self.assertIn("(1)", out.split("RE-FOLLOW-UP")[1].splitlines()[0])
+        self.assertIn("--refollow", out)
+        code, out = self.run_cmd("plan", "--id", "mike-green-acres", "--refollow", "--start", "2027-04-05")
+        self.assertEqual(code, 0, out)
+        self.assertIn("Re-follow-up (round 2)", out)
+        seq = D.read_json(os.path.join(self.p["sequences"], "mike-green-acres.json"))
+        self.assertEqual([s["channel"] for s in seq["steps"]], ["email", "call", "email"])
+        self.assertIn("a few months since I reached out", seq["steps"][0]["body"])
+        self.assertNotIn("[fill:", seq["steps"][0]["body"].split("Zack")[0])
+        for n in range(1, 4):
+            self.run_cmd("done", "--id", "mike-green-acres", "--step", str(n), "--approval", "yes",
+                         "--result", "voicemail", "--at", "2027-04-15T10:00")
+        latest = D.latest_archive(self.p)["mike-green-acres"]
+        self.assertEqual((latest["round"], latest["recontact"]), ("2", "2027-07-14"))
+        keys = [t["key"] for t in D.touches(self.p)]
+        self.assertEqual(len(keys), len(set(keys)))  # round 1 touches kept, none overwritten
+        self.assertEqual(len(keys), 9)
+        # people on the 3-month track stay out of the weekly fleet search
+        self.assertIn("mike-green-acres", D._recently_worked(self.p, days=0))
+
+    def test_weekly_batch_keeps_c_slots(self):
+        cfg = {"batch": {"new_per_week": 6, "c_slots": 1}}
+        rows = [{"Tier": t, "Vehicles found": "", "Trucks": 0, "Phone": "1", "Email": "", "Miles": i}
+                for i, t in enumerate(["C", "C", "Van", "B", "A", "A", "B", "Van", "Van"])]
+        D.pick_batch(rows, cfg, None)
+        week = [r["Tier"] for r in rows if r["Batch"] == "This week"]
+        self.assertEqual(sorted(week), ["A", "A", "B", "B", "C", "Van"])  # 5 big (A, B first), 1 C
+        rows = [dict(r, Tier="C") for r in rows[:3]]
+        D.pick_batch(rows, cfg, None)
+        self.assertEqual([r["Batch"] for r in rows], ["This week"] * 3)  # unused big slots go to C
+
+    def test_stop_ends_the_three_month_track(self):
+        self.finish()
+        D.add_dnc(self.p, D.load_profile(self.p, "mike-green-acres"), "stop", "2027-02-01")
+        code, out = self.run_cmd("due", "--today", "2027-05-01")
+        self.assertIn("RE-FOLLOW-UP DUE (3 months since their last sequence) (0)", out)
 
 
 if __name__ == "__main__":

@@ -1,5 +1,5 @@
 {
- "_about": "The default 21-day sequence. day = days after the start (weekends move to Monday). Placeholders in {braces} are filled from the customer profile, segments.json and your settings; anything missing becomes [fill: ...] for you or Claude to complete. 'needs' skips a step when the profile does not have it. Text steps are skipped unless the customer gave written consent to texts (TCPA). 'retail_steps' is the sequence for one-person retail owners (a FOCUS or Mastermind record with no business): it never promises a payment, and it never quotes equity or payoff numbers.",
+ "_about": "The default 21-day sequence. day = days after the start (weekends move to Monday). Placeholders in {braces} are filled from the customer profile, segments.json and your settings; anything missing becomes [fill: ...] for you or Claude to complete. 'needs' skips a step when the profile does not have it. Text steps are skipped unless the customer gave written consent to texts (TCPA). 'retail_steps' is the sequence for one-person retail owners (a FOCUS or Mastermind record with no business): it never promises a payment, and it never quotes equity or payoff numbers. 'refollow_steps' is the short 3-touch round for fleet prospects who never replied: it starts 3 months after their last sequence ended (desk.py plan --refollow) and repeats every 3 months until they reply or say stop.",
  "steps": [
   {
    "day": 0,
@@ -121,5 +121,30 @@
    "Only say 'I noticed' about something that is true and in the profile or notes.",
    "One question per message, and make it easy to say no."
   ]
- }
+ },
+ "refollow_steps": [
+  {
+   "day": 0,
+   "channel": "email",
+   "purpose": "3-month re-follow-up: a fresh, true reason",
+   "subject": "{company}'s {vehicle_word}",
+   "body": "Hi {first},\n\nIt's {me} from {my_company} again. I noticed it's been a few months since I reached out about {company}'s {vehicle_word}, so I wanted to see if anything has changed on your end. One thing that might be useful for {company}: {proof_hook}.\n\nWould it be interesting if I sent you a couple of options {options_on}?\n\n{signature}",
+   "needs": "email"
+  },
+  {
+   "day": 4,
+   "channel": "call",
+   "purpose": "3-month re-follow-up call (manual dial only)",
+   "body": "Opener: \"Hi {first}, it's {me} from {my_company}. We spoke a few months back about {company}'s {vehicle_word}. Anything coming due this year?\"\nIf yes: \"Would it be interesting if I sent options before then?\"\nIf they name a month, log it with desk.py archive --outcome recontact-later --recontact <date>.\nVoicemail (under 20 seconds): \"{first}, {me} at {my_company}, {my_phone}. Checking whether anything changed with your {vehicle_word}. I'll send a short note.\"",
+   "needs": "phone"
+  },
+  {
+   "day": 10,
+   "channel": "email",
+   "purpose": "Last note of this round, and it says so",
+   "subject": "Re: {company}'s {vehicle_word}",
+   "body": "Hi {first}, I'll leave it here for now so I don't crowd your inbox. If it would ever be interesting to see options for {company}, just reply here and I'll put them together the same day.\n\n{signature}",
+   "needs": "email"
+  }
+ ]
 }
