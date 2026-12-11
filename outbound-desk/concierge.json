@@ -1,0 +1,230 @@
+{
+ "_about": "Customer outbound (Bowtie Concierge): service-drive customers from FOCUS and Mastermind. Each lane has 5 touches; each touch has a hook and an ask. concierge.py turns them into a text, an email and a call script. Rules: open with 'Hey {first},', the first touch's hook starts 'I noticed your...', asks are 'Would it be interesting if I...' or 'Would it be crazy if...', never a price, payment, rate, discount, rebate or dollar figure, texts stay at three sentences plus the STOP line, no em dashes, never 'just checking in'. {p95} is the 95th-percentile trade line; it only appears where equity is $0 or more, because you back it with your offer.",
+ "me": {
+  "first": "Zack",
+  "self_id": "Zack from Lester Glenn Freehold Chevy",
+  "signature": "Zack\nLester Glenn Freehold Chevy | Bowtie Concierge",
+  "phone": "",
+  "address": "",
+  "stop_line": "Reply STOP to opt out."
+ },
+ "p95": "{models} like yours are in the 95th percentile for trade value right now",
+ "lanes": {
+  "1": {
+   "name": "Lease maturing <6mo",
+   "why": "Lease ends within 6 months (timing decides this lane, even with negative equity)",
+   "subject": "Your {model}'s lease timing",
+   "touches": [
+    {
+     "hook": "I noticed your {model}'s lease wraps up {when}{p95_and}.",
+     "ask": "Would it be interesting if I sent you a few options before then?"
+    },
+    {
+     "hook": "With your lease ending {when}, I'd rather you have a plan than a surprise.",
+     "ask": "Would it be interesting if I laid out your options side by side?"
+    },
+    {
+     "hook": "A lot of {model} drivers lock in their next one a couple of months before turn-in.",
+     "ask": "Would it be crazy if I pulled a couple that match what you drive now?"
+    },
+    {
+     "hook": "{models} are some of the most asked-for vehicles on our lot right now.",
+     "ask": "Would it be interesting if I had you snap a few photos in our app so I can get you an exact appraisal?"
+    },
+    {
+     "hook": "I don't want your lease end to sneak up on you, so this is my last note for now.",
+     "ask": "Would it be interesting if I reached back out closer to {when}?"
+    }
+   ]
+  },
+  "2": {
+   "name": "Lease w/ equity",
+   "why": "Leased, equity is $0 or more",
+   "subject": "Your {model} is in a good spot",
+   "touches": [
+    {
+     "hook": "I noticed your {model} is in a great spot on its lease, and {p95}.",
+     "ask": "Would it be interesting if I showed you what that could open up for you?"
+    },
+    {
+     "hook": "Leases in a good spot like yours can often be traded early.",
+     "ask": "Would it be crazy if I ran the options for you?"
+    },
+    {
+     "hook": "The quickest way to know exactly where you stand is a two-minute appraisal from your phone.",
+     "ask": "Would it be interesting if I sent you the link?"
+    },
+    {
+     "hook": "{models} are some of the most asked-for trades we're seeing.",
+     "ask": "Would it be interesting if I sent a couple of options that fit how you drive?"
+    },
+    {
+     "hook": "I'll leave it here so I don't crowd your phone.",
+     "ask": "Would it be interesting if I checked back in a couple of months to see where things stand?"
+    }
+   ]
+  },
+  "3": {
+   "name": "Lease no equity",
+   "why": "Leased, no equity yet: a check-in, no trade pressure",
+   "subject": "How's the {model} treating you?",
+   "touches": [
+    {
+     "hook": "I noticed your {model} still has some time left on the lease, so there's no rush at all.",
+     "ask": "Would it be interesting if I kept an eye out and let you know when the timing makes sense?"
+    },
+    {
+     "hook": "Is the {model} still doing everything you need it to?",
+     "ask": "Would it be interesting if I sent over what's new on the {model} this year?"
+    },
+    {
+     "hook": "If anything ever comes up with the {model}, I can get you in with our service team quickly.",
+     "ask": "Would it be crazy if I sent you my cell so you have it?"
+    },
+    {
+     "hook": "A lot of people like to see what's out there a few months before they need to.",
+     "ask": "Would it be interesting if I sent you a couple to look at, no strings?"
+    },
+    {
+     "hook": "I'll step back for now so I'm not in your way.",
+     "ask": "Would it be interesting if I reached out when you're closer to the end of the lease?"
+    }
+   ]
+  },
+  "4": {
+   "name": "Finance w/ equity",
+   "why": "Financed, equity is $0 or more",
+   "subject": "Your {model} is in a good spot",
+   "touches": [
+    {
+     "hook": "I noticed your {model} is in a great spot, and {p95}.",
+     "ask": "Would it be interesting if I showed you what that could open up for you?"
+    },
+    {
+     "hook": "When a trade is worth this much, it can do a lot of the heavy lifting on the next one.",
+     "ask": "Would it be crazy if I ran the options for you?"
+    },
+    {
+     "hook": "The quickest way to know exactly where you stand is a two-minute appraisal from your phone.",
+     "ask": "Would it be interesting if I sent you the link?"
+    },
+    {
+     "hook": "{models} are some of the most asked-for trades we're seeing.",
+     "ask": "Would it be interesting if I sent a couple of options that fit how you drive?"
+    },
+    {
+     "hook": "I'll leave it here so I don't crowd your phone.",
+     "ask": "Would it be interesting if I checked back in a couple of months to see where things stand?"
+    }
+   ]
+  },
+  "5": {
+   "name": "Finance no equity",
+   "why": "Financed, no equity yet: curiosity and relationship, not trade value",
+   "subject": "How's the {model} treating you?",
+   "touches": [
+    {
+     "hook": "I noticed your {model} has been with you a while now, and I wanted to see how it's treating you.",
+     "ask": "Would it be interesting if I sent over what's new on the {model} this year?"
+    },
+    {
+     "hook": "Is the {model} still doing everything you need it to?",
+     "ask": "Would it be crazy if I sent you a couple of ideas for when you're ready, no rush?"
+    },
+    {
+     "hook": "If anything ever comes up with the {model}, I can get you in with our service team quickly.",
+     "ask": "Would it be interesting if I sent you my cell so you have it?"
+    },
+    {
+     "hook": "Some people like to see what's out there long before they need to.",
+     "ask": "Would it be interesting if I kept you posted when something good comes in?"
+    },
+    {
+     "hook": "I'll step back for now so I'm not in your way.",
+     "ask": "Would it be interesting if I reached back out in a few months?"
+    }
+   ]
+  },
+  "6": {
+   "name": "Cash/paid-off",
+   "why": "Paid cash or the loan is paid off",
+   "subject": "Your paid-off {model}",
+   "touches": [
+    {
+     "hook": "I noticed your {model} is paid off, which puts you in a great spot, and {p95}.",
+     "ask": "Would it be interesting if I showed you what it's worth today?"
+    },
+    {
+     "hook": "Owning it outright gives you every option on the table.",
+     "ask": "Would it be crazy if I sent you what an upgrade could look like?"
+    },
+    {
+     "hook": "The quickest way to know exactly where you stand is a two-minute appraisal from your phone.",
+     "ask": "Would it be interesting if I sent you the link?"
+    },
+    {
+     "hook": "{models} are some of the most asked-for trades we're seeing.",
+     "ask": "Would it be interesting if I sent a couple of options that fit how you drive?"
+    },
+    {
+     "hook": "I'll leave it here so I don't crowd your phone.",
+     "ask": "Would it be interesting if I checked back in a few months?"
+    }
+   ]
+  },
+  "7": {
+   "name": "Service lane",
+   "why": "Service customer with no deal data: repair visits vs. how the vehicle is holding up",
+   "subject": "How your {model} is holding up",
+   "touches": [
+    {
+     "hook": "I noticed your {model} has been in to see us for service{miles_clause}.",
+     "ask": "Would it be interesting if I showed you how it's holding up against something newer?"
+    },
+    {
+     "hook": "This is about the point where a lot of {model} owners start weighing repairs against what's next.",
+     "ask": "Would it be crazy if I gave it a quick health check next time you're in?"
+    },
+    {
+     "hook": "The quickest way to see where you stand is a two-minute appraisal from your phone.",
+     "ask": "Would it be interesting if I sent you the link?"
+    },
+    {
+     "hook": "{models} are some of the most asked-for trades we're seeing.",
+     "ask": "Would it be interesting if I sent a couple of options that fit how you drive?"
+    },
+    {
+     "hook": "I'll step back for now so I'm not in your way.",
+     "ask": "Would it be interesting if I said hi next time you're in for service?"
+    }
+   ]
+  },
+  "8": {
+   "name": "Concierge/Referral",
+   "why": "No strong fit in another lane: relationship and referrals",
+   "subject": "How are you loving the {model}?",
+   "touches": [
+    {
+     "hook": "I noticed your {model} comes to us for service, and I wanted to ask how you're loving it.",
+     "ask": "Would it be interesting if I sent you my cell for anything car-related?"
+    },
+    {
+     "hook": "I work almost entirely off referrals from people like you.",
+     "ask": "Would it be crazy if I asked you to pass my name along to anyone looking?"
+    },
+    {
+     "hook": "If anything ever comes up with the {model}, I can get you in with our service team quickly.",
+     "ask": "Would it be interesting if I made that easy for you next time?"
+    },
+    {
+     "hook": "If friends or family ever ask where to go for their next one, I'll take great care of them.",
+     "ask": "Would it be interesting if I sent you my card to share?"
+    },
+    {
+     "hook": "Thanks for trusting us with your {model}.",
+     "ask": "Would it be interesting if I checked in once in a while?"
+    }
+   ]
+  }
+ }
+}

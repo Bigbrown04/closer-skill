@@ -101,6 +101,11 @@ accounts) and Claude in Chrome (the coach reads Google Meet's live captions).
 12. Any lead list a plugin gives you as a CSV (the Maps scraper, coldoutboundskills' list builder) can become
     its own new table in Notion under Outbound Desk, the way it would get a new tab in Google Sheets. Say
     "put this list in Notion" and give it a name.
+13. Customer outbound (Bowtie Concierge): paste a service customer's FOCUS and Mastermind text with your
+    header line. Claude checks that Focus lists you as the salesperson (anyone else is a HOLD), picks one of
+    8 lanes, writes the text, email and call script, and adds them to Floor HQ's Sequences in Notion. Say
+    "touch 1 done by text" and the next touch is drafted and dated; say "they replied" and they move to
+    Warm Leads. No prices, payments or dollar figures, ever.
 
 ## How to use it
 
