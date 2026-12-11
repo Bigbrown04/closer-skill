@@ -3,7 +3,7 @@
 Eleven Claude skills that run your whole sales team. Free, MIT, no signup, no API key, no CRM seats.
 
 `record-keeper` `prospector` `follow-up` `sales-coach` `contract-writer` `researcher`
-`scheduler` `pipeline` `proposal-writer` `win-back` `forecaster`
+`scheduler` `pipeline` `proposal-writer` `win-back` `forecaster`, plus `outbound-desk`
 
 One logs every email and call for you. Another finds new leads and does the cold outreach. One keeps
 following up until a call is booked. And the craziest one is the coach: it listens to your sales call
@@ -40,7 +40,7 @@ Claude Code namespaces plugin skills, so installed as a plugin they show up as
 ```bash
 git clone https://github.com/Jakeschincariol/closer-skill.git
 cd closer-skill && cp -r record-keeper prospector follow-up sales-coach contract-writer researcher \
-    scheduler pipeline proposal-writer win-back forecaster ~/.claude/skills/
+    scheduler pipeline proposal-writer win-back forecaster outbound-desk ~/.claude/skills/
 ```
 
 Keep all eleven together: they share `pipeline/deals.py`. No Claude Code at all? Paste any single
@@ -65,6 +65,19 @@ accounts) and Claude in Chrome (the coach reads Google Meet's live captions).
 | `proposal-writer` | Proposal Writer | Turns the call into a priced proposal with two or three clear options, in their own words. |
 | `win-back` | Win-Back | Brings back the deals that went quiet, once, at the right time. |
 | `forecaster` | Forecaster | Tells you what you'll close this month: commit, likely and best case, deal by deal. |
+| `outbound-desk` | Outbound Desk | Paste a customer's info from any work platform; get one profile, a tailored 21-day email/call/LinkedIn sequence, a daily to-do list, and an archive of every past outbound prospect. |
+
+## Outbound Desk in 5 minutes (for fleet prospects)
+
+1. Once: tell Claude `/outbound-desk setup` with your name, dealership, its street address and your work phone.
+2. Copy a customer's info from your CRM, LinkedIn, Google Maps or an email, paste it into Claude and say
+   "new prospect". Paste more from other places and say "same customer": it all merges into one profile and
+   Claude points out anything that doesn't match (two different phone numbers, for example).
+3. Say "make the campaign". Claude writes a 21-day sequence built around that customer's trade and vehicles.
+4. Each morning say "what's due". Claude shows one message at a time; nothing goes out until you say yes.
+5. When they answer, paste their reply. A no or a "stop" ends it for good; anything else hands it back to you.
+6. When the sequence ends, they move to `closer/outbound_archive.csv` with the outcome, your record of every
+   past outbound prospect. Open it in Excel or upload it to Google Sheets.
 
 ## How to use it
 

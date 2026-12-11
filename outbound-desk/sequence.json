@@ -1,0 +1,29 @@
+{
+  "_about": "The default 21-day sequence. day = days after the start (weekends move to Monday). Placeholders in {braces} are filled from the customer profile, segments.json and your settings; anything missing becomes [fill: ...] for you or Claude to complete. 'needs' skips a step when the profile does not have it. Text steps are skipped unless the customer gave written consent to texts (TCPA).",
+  "steps": [
+    {"day": 0, "channel": "email", "purpose": "Opening: one true, specific reason you are writing",
+     "subject": "{company}'s {vehicle_word}",
+     "body": "Hi {first},\n\n{personal_line} I handle commercial and fleet accounts at {my_company}, and I work with a lot of {segment_label} businesses around {area}.\n\nMost of them tell me {angle}. If you have a {vehicle_word_singular} coming due in the next year, I can put together options on {vehicles} with the upfit already on it.\n\nWorth a 10-minute call this week?\n\n{signature}",
+     "needs": "email"},
+    {"day": 2, "channel": "call", "purpose": "Call the business line (manual dial only)",
+     "body": "Opener: \"Hi {first}, it's {me} from {my_company}. I sent you a note about {company}'s {vehicle_word}. Do you have 30 seconds, or is there a better time?\"\nAsk: How many vehicles do you run? What do they drive now? Anything coming due?\nVoicemail (under 20 seconds): \"{first}, {me} at {my_company}, {my_phone}. Following up on my email about {vehicle_word}. No rush, I'll send one more idea by email.\"",
+     "needs": "phone"},
+    {"day": 4, "channel": "email", "purpose": "Give something useful",
+     "subject": "Re: {company}'s {vehicle_word}",
+     "body": "Hi {first}, one idea I thought was worth sending: {hook}.\n\n{offer_line}If it's useful, I can price one out for {company}. If not, no worries.\n\n{signature}",
+     "needs": "email"},
+    {"day": 7, "channel": "linkedin", "purpose": "LinkedIn connection note (300 characters max)",
+     "body": "Hi {first}, I work with {segment_label} businesses around {area} on their work trucks and vans at {my_company}. Would be glad to connect.",
+     "needs": "linkedin"},
+    {"day": 10, "channel": "text", "purpose": "Short text, ONLY with written consent on file",
+     "body": "Hi {first}, {me} from {my_company}. Still happy to price out {vehicles} for {company} whenever it helps. Reply STOP to opt out.",
+     "needs": "sms_consent"},
+    {"day": 14, "channel": "call", "purpose": "Second call: ask about timing",
+     "body": "Opener: \"Hi {first}, {me} from {my_company} again. I won't keep you. Is anything in the fleet coming due this year, or should I check back in a few months?\"\nIf they name a month, write it down: it becomes your re-contact date in the archive.",
+     "needs": "phone"},
+    {"day": 21, "channel": "email", "purpose": "Last note, and it says so",
+     "subject": "Re: {company}'s {vehicle_word}",
+     "body": "Hi {first}, I don't want to crowd your inbox, so this is my last note for now. If {company} needs a truck or van down the road, just reply here and I'll put options together that same day.\n\n{signature}",
+     "needs": "email"}
+  ]
+}
