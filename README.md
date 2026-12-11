@@ -98,8 +98,9 @@ accounts) and Claude in Chrome (the coach reads Google Meet's live captions).
     from free government USDOT data, then adds van-only shops through Google's official Places API until
     the month's free searches are used up (it stops itself before the free limit). It checks them 10 at a
     time (trucks, proven vehicles, a tier: A, B, C or Van) and puts them all in a Fleet Master List in
-    Notion. Nothing starts a sequence until you say "pull 100 leads": then 100 come off the master list,
-    about 1 in 6 of them C, the rest A first, then B, then Van. No scraping, so nothing for Google to block.
+    Notion, closest to the dealership first. Nothing starts a sequence until you say "pull 100 leads":
+    then 100 come off the master list, about 1 in 6 of them C, the rest by best category first
+    (construction, landscaping, plumbing/HVAC, electrical, cleaning/delivery, office), then size. No scraping, so nothing for Google to block.
     It runs on your home computer.
 12. Any lead list a plugin gives you as a CSV (the Maps scraper, coldoutboundskills' list builder) can become
     its own new table in Notion under Outbound Desk, the way it would get a new tab in Google Sheets. Say

@@ -179,11 +179,14 @@ python3 "${CLAUDE_SKILL_DIR}/desk.py" note --id <id> --source last30days --text 
 14. **The fleet search: once a month, into a master list, then pulls of 100.** Only when the user asks.
     `desk.py fleet-search month` covers every town within 20 miles of the dealership on Route 9 in
     Freehold (`fleet_search.json`), in two steps that Google can't block:
-    - **USDOT list first (free).** Every active NJ carrier in those towns with at least 2 trucks, from
-      the FMCSA Company Census (name, street, phone, email, DOT number). The category comes from the
-      business name (`other` when it can't tell). Set `SOCRATA_APP_TOKEN` (free) so it isn't throttled.
+    - **USDOT list first (free).** Active NJ carriers in those towns from the FMCSA Company Census
+      (name, street, phone, email, DOT number), closest towns first: up to `usdot.max_carriers`
+      (2,000) with 2 or more trucks, and if there are fewer, one-truck carriers fill the rest. The
+      category comes from the business name (`other` when it can't tell). Set `SOCRATA_APP_TOKEN`
+      (free) so it isn't throttled. It uses no Google searches.
     - **Google's official Places API second**, to find the van-only shops that have no DOT number: one
-      search per category per town, up to 3 pages each, until the month's free allowance is used up.
+      search per category per town, up to 3 pages each, closest towns first and best categories first
+      within a town, until the month's free allowance is used up (so the far edge is what waits).
       It needs the user's own `GOOGLE_PLACES_API_KEY` (Google Cloud console: enable "Places API (New)",
       create a key restricted to it, set a budget alert at $1). Searches with phone and website bill as
       Text Search Enterprise, with a monthly free allowance (about 1,000 as of Dec 2026); the desk
@@ -191,7 +194,8 @@ python3 "${CLAUDE_SKILL_DIR}/desk.py" note --id <id> --source last30days --text 
       runs on the USDOT list alone and says so.
     Then it keeps each business once (same Google place or same name) and drops closed ones, ones too
     far away, anyone on Do Not Contact, anyone worked in the last 180 days or on the 3-month track, and
-    anyone already on the master list. It checks the rest **10 at a time** (`batch.check_size`): USDOT
+    anyone already on the master list. It checks the rest **10 at a time, closest to the dealership
+    first** (the center is the dealership, not Route 9: every direction counts the same) (`batch.check_size`): USDOT
     data, inspection records and its website for the vehicles it runs, then a tier. After every batch
     it saves `closer/fleet_master.csv`, so a stop halfway loses nothing: run `fleet-search month
     --folder closer/fleet_search/<date>` to finish. Nothing starts a sequence here. **Tiers** (account
@@ -202,10 +206,16 @@ python3 "${CLAUDE_SKILL_DIR}/desk.py" note --id <id> --source last30days --text 
     Afterwards run `desk.py notion` and upsert its `master` rows into the **Fleet Master List**
     database on the Outbound Desk page by `Desk ID` (saved as `notion.master`), and tell the user the
     counts by tier.
+    **Category rank** (`category_rank`, the user's order, 1 = best for fleet): 1 construction and
+    contractors, 2 landscaping and tree, 3 plumbing and HVAC, 4 electrical and solar, 5 cleaning,
+    moving and delivery, 6 office and services, then 7 other. The master list shows it in Category
+    ("1. Construction & contractors") and Category rank, plus Tier, Tier why, Source (FMCSA list or
+    Google Places), Miles, and **Pull order**: 1, 2, 3... in the exact order pulls will take them.
     **Pulls.** When the user asks for leads, `desk.py pull --count 100` takes them from the master list
-    (Status Ready) and plans each one's 21-day sequence, keeping the tier mix: 1 in 6 are C
-    (`batch.c_share`, from the 25 of 150 rule), the rest A first, then B, then Van; within a tier proven
-    vehicles, most trucks, phone/email, closest. Slots one group can't fill go to the other. Each
+    (Status Ready) in Pull order and plans each one's 21-day sequence: 1 in 6 are C (`batch.c_share`,
+    from the 25 of 150 rule), and within each share the order is category rank first, then size tier
+    (A, B, Van), then closest, then proven vehicles, trucks and contact info. Slots one group can't
+    fill go to the other. Each
     pulled row is marked In sequence with the date (or No contact info / Do not contact). It warns if
     the last pull still has leads without their first touch; the user asks for the next 100 once the
     first touch on the last pull is done. Then sync Notion. `--categories landscaping construction`

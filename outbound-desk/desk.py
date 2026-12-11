@@ -854,11 +854,16 @@ def town_key(name):
     return re.sub(r"\s+(township|borough|city|village)$", "", (name or "").strip(), flags=re.I).upper()
 
 
-def usdot_area_rows(cfg, towns, segments, min_units=None):
+def usdot_area_rows(cfg, towns, segments, min_units=None, cap=None):
     """Active NJ carriers whose physical city is a town in range, from the free FMCSA Company Census.
-    No Google involved. Category comes from the business name (other when it can't tell)."""
-    min_units = min_units if min_units is not None else (cfg.get("usdot") or {}).get("min_power_units", 2)
+    No Google involved. Category comes from the business name (other when it can't tell). Closest towns
+    first (each carrier gets its town's center as its spot). Up to usdot.max_carriers (2,000) with
+    min_power_units (2) or more trucks; if there are fewer, one-truck carriers fill the rest."""
+    ucfg = cfg.get("usdot") or {}
+    min_units = min_units if min_units is not None else ucfg.get("min_power_units", 2)
+    cap = cap if cap is not None else ucfg.get("max_carriers", 2000)
     by_key = {town_key(t["name"]): t["name"] for t in towns}
+    spot = {town_key(t["name"]): t for t in towns}
     keys = sorted(by_key)
     rows, seen = [], set()
     for i in range(0, len(keys), 20):
@@ -869,7 +874,7 @@ def usdot_area_rows(cfg, towns, segments, min_units=None):
             if (r.get("status_code") or "A").upper() != "A" or r.get("dot_number") in seen:
                 continue
             units = _num(_get(r, "power_units")) or 0
-            if units < min_units:
+            if units < 1:
                 continue
             seen.add(r.get("dot_number"))
             name = (r.get("dba_name") or r.get("legal_name") or "").strip()
@@ -879,15 +884,24 @@ def usdot_area_rows(cfg, towns, segments, min_units=None):
             title = re.sub(r",?\s+(Llc|L\.L\.C\.|Inc\.?|Corp\.?|Co\.?|Ltd\.?)$", "", title, flags=re.I)
             town = by_key.get((r.get("phy_city") or "").strip().upper(), (r.get("phy_city") or "").title())
             seg = detect_segment({"company": title, "industry": "", "notes": []}, segments) or "other"
+            t = spot.get((r.get("phy_city") or "").strip().upper()) or {}
             rows.append({"input_id": "%s|%s" % (seg, town), "title": title, "category": "USDOT carrier",
+                         "_units": units, "_miles": t.get("miles", 99),
                          "address": ", ".join(x for x in ((r.get("phy_street") or "").title(),
                                                           (r.get("phy_city") or "").title(), "NJ",
                                                           r.get("phy_zip") or "") if x),
                          "phone": r.get("phone") or r.get("cell_phone") or "",
-                         "emails": (r.get("email_address") or "").lower(), "website": "", "latitude": "",
-                         "longitude": "", "status": "", "place_id": "usdot:%s" % r.get("dot_number"),
+                         "emails": (r.get("email_address") or "").lower(), "website": "",
+                         "latitude": t.get("lat", ""), "longitude": t.get("lon", ""), "status": "", "place_id": "usdot:%s" % r.get("dot_number"),
                          "review_count": "", "review_rating": "", "source": "USDOT"})
-    return rows
+    rows.sort(key=lambda r: (r["_miles"], -r["_units"]))
+    big = [r for r in rows if r["_units"] >= min_units]
+    small = [r for r in rows if r["_units"] < min_units]
+    picked = big[:cap] + small[:max(0, cap - len(big))]
+    picked.sort(key=lambda r: (r["_miles"], -r["_units"]))
+    for r in picked:
+        del r["_units"], r["_miles"]
+    return picked
 
 
 def places_usage(p, month, add=0):
@@ -905,10 +919,11 @@ def places_rows(p, cfg, towns, categories, key, month, cap=None):
     cap = cap if cap is not None else gp.get("monthly_cap", 900)
     pages = gp.get("pages_per_search", 1)
     rows, stopped = [], False
-    for seg, query in cfg["places_queries"].items():
-        if categories and seg not in categories:
-            continue
-        for t in towns:
+    order = sorted(cfg["places_queries"].items(), key=lambda kv: cat_rank(cfg, kv[0]))
+    for t in towns:  # closest towns first, so if the month runs out it's the far edge that waits
+        for seg, query in order:
+            if categories and seg not in categories:
+                continue
             token = None
             for _ in range(pages):
                 if places_usage(p, month) >= cap:
@@ -1010,10 +1025,11 @@ def _recently_worked(p, days=180):
     return ids
 
 
-LIST_COLS = ("Business", "Tier", "Tier why", "Category", "Town", "Miles", "Phone", "Email", "Website", "DOT number",
+LIST_COLS = ("Business", "Category rank", "Category", "Tier", "Tier why", "Source", "Town", "Miles", "Phone", "Email", "Website", "DOT number",
              "Trucks", "Drivers", "Vehicles found", "Chevy comparable", "Vehicle proof", "Google rating", "Reviews",
              "Desk ID")
-MASTER_COLS = ("Desk ID", "Business", "Tier", "Tier why", "Status", "Found", "Pulled") + LIST_COLS[3:-1]
+MASTER_COLS = ("Desk ID", "Business", "Pull order", "Category rank", "Category", "Tier", "Tier why", "Status",
+               "Found", "Pulled") + LIST_COLS[5:-1]
 
 
 def seg_labels(segments):
@@ -1027,9 +1043,17 @@ def _f(v, default):
         return default
 
 
+def cat_rank(cfg, seg):
+    """1 = best fleet category ... 6, from fleet_search.json category_rank; anything else after."""
+    return (cfg.get("category_rank") or {}).get(seg, 7)
+
+
 def batch_rank(x):
-    return (TIER_ORDER.get(x["Tier"], 9), 0 if x.get("Vehicles found") else 1, -_f(x.get("Trucks"), 0),
-            0 if x.get("Phone") else 1, 0 if x.get("Email") else 1, _f(x.get("Miles"), 99))
+    """Pull order: category rank first, then size tier, then closest to the dealership, then proof,
+    trucks and a way to reach them."""
+    return (_f(x.get("Category rank"), 7), TIER_ORDER.get(x["Tier"], 9), _f(x.get("Miles"), 99),
+            0 if x.get("Vehicles found") else 1, -_f(x.get("Trucks"), 0), 0 if x.get("Phone") else 1,
+            0 if x.get("Email") else 1)
 
 
 def pick_batch(out, cfg, take=None):
@@ -1104,8 +1128,10 @@ def listing_row(p, r, pid, cfg, labels):
     except (KeyError, TypeError, ValueError):
         dist = ""
     tier, tier_why = fleet_tier(prof)
+    rank = cat_rank(cfg, prof["segment"])
     return {"Business": prof.get("company"), "Tier": tier, "Tier why": tier_why,
-            "Category": labels.get(prof["segment"], prof["segment"]),
+            "Category rank": rank, "Category": "%d. %s" % (rank, labels.get(prof["segment"], prof["segment"])),
+            "Source": "FMCSA list" if r.get("source") == "USDOT" else "Google Places",
             "Town": (r.get("input_id") or "|").split("|")[-1] or prof.get("city") or "", "Miles": dist,
             "Phone": prof.get("phone") or "", "Email": prof.get("email") or "",
             "Website": prof.get("website") or "", "DOT number": fm.get("dot_number") or "",
@@ -1122,6 +1148,26 @@ def read_results(folder):
         raise DeskError("No results.csv in %s yet." % folder)
     with open(results, newline="", encoding="utf-8-sig") as fh:
         return list(csv.DictReader(fh))
+
+
+def assign_pull_order(master, cfg):
+    """Number every Ready row 1, 2, 3... in the order pulls will take them (pull after pull of
+    batch.pull_size, each with the same category-first mix), so the master list reads top to bottom."""
+    ready = [r for r in master if r.get("Status") == "Ready"]
+    for r in master:
+        r["Pull order"] = ""
+    n = 0
+    while ready:
+        pick_batch(ready, cfg)
+        now = sorted([r for r in ready if r["Batch"] == "This week"], key=batch_rank)
+        if not now:
+            break
+        for r in now:
+            n += 1
+            r["Pull order"] = n
+        ready = [r for r in ready if r["Batch"] != "This week"]
+    for r in master:
+        r.pop("Batch", None)
 
 
 def master_path(p):
@@ -1171,7 +1217,13 @@ def cmd_fleet_month(p, a, segments):
     master = read_csv(master_path(p))
     have = {r["Desk ID"] for r in master}
     keep, why_out = filter_results(p, cfg, rows, radius, skip_ids=have)
-    print("%d businesses to check. Left out: %s." % (
+    home = cfg["home"]
+    # closest to the dealership first, so the master list fills from the inside out
+    def dist(r):
+        lat, lon = _f(r.get("latitude"), None), _f(r.get("longitude"), None)
+        return 99 if lat is None or lon is None else miles(home["lat"], home["lon"], lat, lon)
+    keep.sort(key=dist)
+    print("%d businesses to check, closest first. Left out: %s." % (
         len(keep), ", ".join("%d %s" % (n, k) for k, n in why_out.items() if n) or "none"))
     labels = seg_labels(segments)
 
@@ -1193,6 +1245,7 @@ def cmd_fleet_month(p, a, segments):
             have.add(pid)
             added += 1
             tiers[row["Tier"]] = tiers.get(row["Tier"], 0) + 1
+        assign_pull_order(master, cfg)
         write_csv(master_path(p), MASTER_COLS, master)
         print("  Batch %d: %d checked (%s)" % (b // size + 1, len(chunk),
                                                ", ".join("%s %d" % (t, tiers[t]) for t in sorted(
@@ -1221,7 +1274,8 @@ def cmd_pull(p, a, segments):
             print("Heads up: %d from the %s pull haven't had their first touch yet." % (len(waiting), last[-1]))
     ready = [r for r in master if r["Status"] == "Ready"]
     pick_batch(ready, cfg, a.count)
-    chosen = sorted([r for r in ready if r["Batch"] == "This week"], key=batch_rank)
+    chosen = sorted([r for r in ready if r["Batch"] == "This week"], key=lambda r: (_f(r.get("Pull order"), 1e9),
+                                                                                  batch_rank(r)))
     when = a.start or datetime.date.today().isoformat()
     started, skipped, tiers = 0, [], {}
     for r in chosen:
@@ -1236,8 +1290,7 @@ def cmd_pull(p, a, segments):
         except DeskError as e:
             r["Status"], r["Pulled"] = ("Do not contact" if "do-not-contact" in str(e) else "No contact info"), when
             skipped.append("%s (%s)" % (r["Business"], r["Status"]))
-    for r in master:
-        r.pop("Batch", None)
+    assign_pull_order(master, cfg)
     write_csv(master_path(p), MASTER_COLS, master)
     print("Pulled %d into sequences starting %s: %s." % (started, when, ", ".join(
         "%s %d" % (t, tiers[t]) for t in sorted(tiers, key=lambda t: TIER_ORDER.get(t, 9))) or "none"))
@@ -1980,7 +2033,9 @@ def notion_payload(p):
         dnc.append(props)
     master = []
     for r in read_csv(master_path(p)):
-        props = {"Business": r["Business"], "Desk ID": r["Desk ID"], "Tier": r["Tier"] or None,
+        props = {"Business": r["Business"], "Desk ID": r["Desk ID"], "Pull order": _num(r.get("Pull order")),
+                 "Category rank": _num(r.get("Category rank")), "Source": r.get("Source") or None,
+                 "Tier": r["Tier"] or None,
                  "Tier why": (r["Tier why"] or "")[:1900], "Status": r["Status"] or None,
                  "Category": r["Category"] or None, "Town": r["Town"] or None, "Miles": _f(r["Miles"], None),
                  "Phone": r["Phone"] or None, "Email": r["Email"] or None, "Website": r["Website"] or None,
@@ -2017,7 +2072,7 @@ def _col_type(name, values):
     n = name.lower()
     vals = [v for v in values if v]
     opts = sorted(set(vals))
-    if n in ("category", "segment", "town", "tier", "batch") and 0 < len(opts) <= 100:
+    if n in ("category", "segment", "town", "tier", "batch", "source", "status") and 0 < len(opts) <= 100:
         return "SELECT(%s)" % ", ".join("'%s':%s" % (o.replace("'", "").replace(",", ""),
                                                      SELECT_COLORS[i % len(SELECT_COLORS)])
                                         for i, o in enumerate(opts))
