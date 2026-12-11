@@ -5,11 +5,12 @@ import unittest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SKILLS = ["record-keeper", "prospector", "follow-up", "sales-coach", "contract-writer", "researcher",
-          "scheduler", "pipeline", "proposal-writer", "win-back", "forecaster"]
+          "scheduler", "pipeline", "proposal-writer", "win-back", "forecaster", "outbound-desk"]
 ABOUT = ("11 Claude skills that run your whole sales team: find leads, cold outreach, follow-ups, "
          "call coaching and contracts. Free.")
 # skills that can send, book or sign something on the user's behalf carry the consent rule
-SENDS = ["prospector", "follow-up", "contract-writer", "scheduler", "proposal-writer", "win-back"]
+SENDS = ["prospector", "follow-up", "contract-writer", "scheduler", "proposal-writer", "win-back",
+         "outbound-desk"]
 
 
 def frontmatter(path):

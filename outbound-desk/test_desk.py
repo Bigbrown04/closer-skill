@@ -1,0 +1,199 @@
+import contextlib
+import importlib.util
+import io
+import os
+import shutil
+import tempfile
+import unittest
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+spec = importlib.util.spec_from_file_location("closer_desk_test", os.path.join(HERE, "desk.py"))
+D = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(D)
+EX = os.path.join(HERE, "examples")
+
+
+class DeskTest(unittest.TestCase):
+    def setUp(self):
+        self.dir = tempfile.mkdtemp()
+        self.p = D.paths(self.dir)
+        self.run_cmd("setup", "--name", "Zack Example", "--dealership", "Example Chevrolet",
+                     "--address", "1 Main St, Freehold, NJ 07728", "--phone", "732-555-0100")
+
+    def tearDown(self):
+        shutil.rmtree(self.dir)
+
+    def run_cmd(self, *args):
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = D.main(["--dir", self.dir] + list(args))
+        return code, out.getvalue() + err.getvalue()
+
+    def add_all(self):
+        for src, f in (("CRM lead", "crm-lead.txt"), ("LinkedIn", "linkedin.txt"), ("Google Maps", "google-maps.txt")):
+            self.run_cmd("add", "--id", "mike-green-acres", "--source", src, "--paste-file", os.path.join(EX, f),
+                         "--at", "2026-12-11")
+        return D.load_profile(self.p, "mike-green-acres")
+
+
+class Paste(DeskTest):
+    def test_labelled_crm_paste(self):
+        with open(os.path.join(EX, "crm-lead.txt")) as fh:
+            f, _ = D.parse_paste(fh.read())
+        self.assertEqual(f["name"], "Mike Russo")
+        self.assertEqual(f["email"], "mike@greenacres-landscaping.example")
+        self.assertEqual(f["current_vehicles"], "2016 Ford F-350, 148k miles")
+
+    def test_unlabelled_linkedin_paste(self):
+        with open(os.path.join(EX, "linkedin.txt")) as fh:
+            f, _ = D.parse_paste(fh.read())
+        self.assertEqual(f["title"], "Owner")
+        self.assertEqual(f["company"], "Green Acres Landscaping")
+        self.assertIn("linkedin.com/in/", f["linkedin"])
+        self.assertEqual(f["city"], "Freehold, NJ")
+
+    def test_first_and_last_name_and_cell(self):
+        f, _ = D.parse_paste("First Name: Ana\nLast Name: Diaz\nCell: 732-555-0177\nana@shoreplumbing.com")
+        self.assertEqual(f["name"], "Ana Diaz")
+        self.assertEqual(f["mobile"], "732-555-0177")
+        self.assertEqual(f["email"], "ana@shoreplumbing.com")
+
+    def test_merge_never_overwrites_and_flags_conflicts(self):
+        prof = self.add_all()
+        self.assertEqual(prof["phone"], "(732) 555-0142")
+        self.assertIn("phone", [c["field"] for c in prof["conflicts"]])
+        self.assertEqual(prof["segment"], "landscaping")
+        self.assertEqual(len(prof["sources"]), 3)
+
+    def test_segment_detection(self):
+        segs = D.read_json(D.SEGMENTS)
+        prof = D.new_profile("x")
+        prof["company"] = "Shore Line Plumbing & Heating"
+        self.assertEqual(D.detect_segment(prof, segs), "plumbing-hvac")
+        prof["company"] = "Freehold Tax & Accounting"
+        self.assertEqual(D.detect_segment(prof, segs), "professional")
+
+
+class Sequence(DeskTest):
+    def test_plan_is_tailored_and_legal(self):
+        self.add_all()
+        code, out = self.run_cmd("plan", "--id", "mike-green-acres", "--start", "2026-12-14")
+        self.assertEqual(code, 0, out)
+        seq = D.read_json(os.path.join(self.p["sequences"], "mike-green-acres.json"))
+        chans = [s["channel"] for s in seq["steps"]]
+        self.assertNotIn("text", chans)  # no written SMS consent
+        self.assertEqual(chans[0], "email")
+        first = seq["steps"][0]["body"]
+        self.assertIn("Silverado", first)
+        self.assertIn("1 Main St, Freehold, NJ 07728", first)  # postal address
+        self.assertIn("stop", first)  # opt-out
+        self.assertNotIn("LLC", seq["steps"][0]["subject"])
+        self.assertEqual(seq["steps"][5]["due"], "2027-01-04")  # day 21
+
+    def test_texts_only_with_consent(self):
+        prof = D.new_profile("ana-shore")
+        prof.update(name="Ana Diaz", company="Shore Plumbing", email="ana@shoreplumbing.com", mobile="732-555-0177",
+                    segment="plumbing-hvac")
+        prof["consent"]["sms"] = "opted in on credit app 2026-12-01"
+        D.write_json(D.profile_path(self.p, "ana-shore"), prof)
+        self.run_cmd("plan", "--id", "ana-shore", "--start", "2026-12-14")
+        seq = D.read_json(os.path.join(self.p["sequences"], "ana-shore.json"))
+        self.assertIn("text", [s["channel"] for s in seq["steps"]])
+        self.assertIn("STOP", [s for s in seq["steps"] if s["channel"] == "text"][0]["body"])
+
+    def test_done_needs_a_real_yes_and_dnc_check(self):
+        self.add_all()
+        self.run_cmd("plan", "--id", "mike-green-acres", "--start", "2026-12-14")
+        code, out = self.run_cmd("done", "--id", "mike-green-acres", "--step", "1", "--approval", "yes to all")
+        self.assertEqual(code, 1)
+        code, out = self.run_cmd("done", "--id", "mike-green-acres", "--step", "1", "--approval", "yes")
+        self.assertEqual(code, 0, out)
+        code, out = self.run_cmd("done", "--id", "mike-green-acres", "--step", "2", "--result", "voicemail")
+        self.assertIn("Do Not Call", out)
+
+    def test_finishing_the_sequence_archives(self):
+        self.add_all()
+        self.run_cmd("consent", "--id", "mike-green-acres", "--dnc-checked", "2026-12-11")
+        self.run_cmd("plan", "--id", "mike-green-acres", "--start", "2026-12-14")
+        for n in range(1, 7):
+            code, out = self.run_cmd("done", "--id", "mike-green-acres", "--step", str(n), "--approval", "yes",
+                                     "--result", "voicemail")
+            self.assertEqual(code, 0, out)
+        self.assertEqual(D.read_csv(self.p["active"]), [])
+        arch = D.read_csv(self.p["archive"])
+        self.assertEqual(arch[0]["outcome"], "completed-no-reply")
+        self.assertEqual(arch[0]["steps_done"], "6")
+
+
+class Replies(DeskTest):
+    def setUp(self):
+        super().setUp()
+        self.add_all()
+        self.run_cmd("plan", "--id", "mike-green-acres", "--start", "2026-12-14")
+
+    def test_no_archives(self):
+        self.run_cmd("reply", "--id", "mike-green-acres", "--text", "Not interested, thanks")
+        self.assertEqual(D.read_csv(self.p["archive"])[0]["outcome"], "not-interested")
+
+    def test_stop_goes_on_do_not_contact_forever(self):
+        self.run_cmd("reply", "--id", "mike-green-acres", "--text", "Please remove me from your list")
+        self.assertEqual(D.read_csv(self.p["archive"])[0]["outcome"], "opted-out")
+        code, out = self.run_cmd("plan", "--id", "mike-green-acres")
+        self.assertEqual(code, 1)
+        self.assertIn("do-not-contact", out)
+
+    def test_interested_reply_is_your_turn(self):
+        self.run_cmd("reply", "--id", "mike-green-acres", "--text", "Sure, call me Thursday after 3")
+        self.assertEqual(D.read_csv(self.p["active"])[0]["status"], "your-turn")
+        self.run_cmd("archive", "--id", "mike-green-acres", "--outcome", "appointment-set", "--note", "Thu 3pm")
+        self.assertEqual(D.read_csv(self.p["archive"])[0]["outcome"], "appointment-set")
+        self.assertEqual(D.read_csv(self.p["active"]), [])
+
+
+class Retail(DeskTest):
+    def test_focus_lease_paste_gets_the_retail_sequence(self):
+        code, out = self.run_cmd("add", "--id", "dana-ortiz", "--source", "FOCUS", "--paste-file",
+                                 os.path.join(EX, "focus-retail.txt"))
+        self.assertNotIn("company", out.split("still missing")[-1] if "still missing" in out else "")
+        prof = D.load_profile(self.p, "dana-ortiz")
+        self.assertEqual(prof["segment"], "retail")
+        self.assertEqual(prof["maturity"], "03/14/2027")
+        self.assertEqual(prof["payments_left"], "3")
+        self.assertEqual(prof["mobile"], "(732) 555-0188")
+        self.run_cmd("plan", "--id", "dana-ortiz", "--start", "2026-12-14")
+        seq = D.read_json(os.path.join(self.p["sequences"], "dana-ortiz.json"))
+        first = seq["steps"][0]
+        self.assertIn("lease is coming up on 03/14/2027", first["body"])
+        self.assertNotIn("linkedin", [s["channel"] for s in seq["steps"]])
+        self.assertNotIn("$389", " ".join(s["body"] for s in seq["steps"]))  # never echoes their payment
+
+    def test_mastermind_style_labels(self):
+        f, _ = D.parse_paste("Owner: Sam Lee\nEst Equity: $4,200\nLender: Ally\nBPS: 87\nTerm: 72")
+        self.assertEqual(f["equity"], "$4,200")
+        self.assertEqual(f["lender"], "Ally")
+        self.assertEqual(f["score"], "87")
+
+
+class Sheets(DeskTest):
+    def test_payload_mirrors_csvs_and_clears_moved_rows(self):
+        self.run_cmd("setup", "--sheet-id", "abc123")
+        self.add_all()
+        self.run_cmd("plan", "--id", "mike-green-acres", "--start", "2026-12-14")
+        code, _ = self.run_cmd("sheets", "--mark-synced")
+        self.assertEqual(code, 0)
+        pay = D.sheets_payload(self.p)
+        self.assertEqual(pay["spreadsheet_id"], "abc123")
+        active = pay["tabs"][0]
+        self.assertEqual(active["sheet"], "Active")
+        self.assertEqual(active["data"][0], D.ACTIVE_COLS)
+        self.assertEqual(active["data"][1][0], "mike-green-acres")
+        D.sheets_payload(self.p, mark=True)
+        self.run_cmd("reply", "--id", "mike-green-acres", "--text", "Not interested")
+        pay = D.sheets_payload(self.p)
+        self.assertEqual(len(pay["tabs"][0]["data"]), 2)
+        self.assertEqual(set(pay["tabs"][0]["data"][1]), {""})  # the old row gets blanked
+        self.assertEqual(pay["tabs"][1]["data"][1][-3], "not-interested")
+
+
+if __name__ == "__main__":
+    unittest.main()
