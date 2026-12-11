@@ -5,7 +5,8 @@ a daily to-do list, and an archive of every past prospect. Standard library only
   setup     your name, dealership, address, phone (goes in every email footer)
   add       turn pasted text (CRM lead page, LinkedIn, Google Maps, an email...) into a customer profile.
             Run it again with the same --id to merge more pastes into the same profile.
-  consent   record a Do Not Call check or written consent to texts
+  import    turn a lead list CSV (Google Maps scraper results.csv, /prospector leads.csv) into profiles
+  consent   record a Do Not Call check, written consent to texts, or an email check result
   show      print one profile
   plan      build the tailored sequence and put the customer on the active list
   due       what to do today, across every active prospect
@@ -15,6 +16,7 @@ a daily to-do list, and an archive of every past prospect. Standard library only
   reply     log what they said: a "no" or "stop" ends the sequence and archives them
   archive   end the sequence now and move them to the archive with an outcome
   list      the active list, or --archive for past prospects
+  notion    print the lists and every touch as Notion database rows, keyed by Desk ID, for a Notion tool
   sheets    print the three lists as Google Sheets rows, ready for a Google Sheets tool to write
             (the CSV files stay the master copy; the Sheet is a mirror you can open on any device)
 
@@ -407,6 +409,8 @@ def render(text, fields):
 
 
 def has_need(prof, need):
+    if need == "email" and prof["consent"].get("email_status") == "invalid":
+        return False
     if need == "sms_consent":
         return bool(prof["consent"].get("sms")) and bool(prof.get("mobile"))
     if need == "phone":
@@ -492,6 +496,11 @@ def cmd_setup(p, a):
         v = getattr(a, k)
         if v is not None:
             s[k] = v
+    for pair in a.notion or []:
+        key, _, val = pair.partition("=")
+        if key not in NOTION_DBS or not val:
+            raise DeskError("--notion takes name=collection-id, name one of: %s" % ", ".join(NOTION_DBS))
+        s.setdefault("notion", {})[key] = val
     write_json(p["settings"], s)
     missing = [k for k in ("name", "dealership", "address") if not s.get(k)]
     print("Saved %s." % p["settings"])
@@ -532,6 +541,53 @@ def cmd_add(p, a, segments):
         print("  WARNING: this person is on your do-not-contact list.")
 
 
+IMPORT_COLS = {"company": ("title", "name", "company", "business"), "industry": ("category", "type", "industry"),
+               "address": ("address",), "website": ("website",), "phone": ("phone",), "email": ("emails", "email"),
+               "name": ("who", "contact", "owner_name"), "city": ("city",)}
+
+
+def cmd_import(p, a, segments):
+    with open(a.file, newline="", encoding="utf-8-sig") as fh:
+        rows = list(csv.DictReader(fh))
+    made = merged = skipped = 0
+    for r in rows[:a.limit] if a.limit else rows:
+        low = {k.strip().lower(): (v or "").strip() for k, v in r.items() if k}
+        fields = {}
+        for field, cols in IMPORT_COLS.items():
+            for c in cols:
+                if low.get(c):
+                    fields[field] = low[c]
+                    break
+        if fields.get("email"):
+            em = EMAIL_RE.search(fields["email"])
+            fields["email"] = em.group(0).lower() if em else None
+        if not fields.get("city") and fields.get("address"):
+            town = TOWN_RE.search(fields["address"])
+            if town:
+                fields["city"] = town.group(1) + ", NJ"
+        if not fields.get("company"):
+            skipped += 1
+            continue
+        pid = slug(fields["company"])[:60].strip("-")
+        prof = read_json(profile_path(p, pid))
+        notes = [low["descriptions"]] if low.get("descriptions") else []
+        if low.get("review_count"):
+            notes.append("Google rating %s from %s reviews" % (low.get("review_rating") or "?", low["review_count"]))
+        if prof is None:
+            prof = new_profile(pid)
+            made += 1
+        else:
+            merged += 1
+        merge(prof, fields, notes, a.source, a.at or datetime.date.today().isoformat())
+        prof["segment"] = prof.get("segment_set_by_you") or detect_segment(prof, segments)
+        if on_dnc(p, prof):
+            prof["status"] = "do-not-contact"
+        write_json(profile_path(p, pid), prof)
+    print("Imported %d new profiles, merged %d into existing ones, skipped %d rows with no business name." % (
+        made, merged, skipped))
+    print("Next: desk.py show --id <id>, then plan the ones worth a sequence (no bulk plans: one at a time).")
+
+
 def cmd_consent(p, a):
     prof = load_profile(p, a.id)
     if a.dnc_checked:
@@ -540,6 +596,8 @@ def cmd_consent(p, a):
         prof["consent"]["sms"] = a.sms
     if a.no_sms:
         prof["consent"]["sms"] = None
+    if a.email_status:
+        prof["consent"]["email_status"] = a.email_status
     write_json(profile_path(p, a.id), prof)
     print("Consent for %s: %s" % (a.id, json.dumps(prof["consent"])))
 
@@ -749,6 +807,85 @@ def sheets_payload(p, mark=False):
     return {"spreadsheet_id": s.get("sheet_id"), "tabs": tabs}
 
 
+NOTION_DBS = ("page", "active", "archive", "dnc", "touches")
+
+
+def _num(v):
+    try:
+        return int(v)
+    except (TypeError, ValueError):
+        return None
+
+
+def _date(props, name, v):
+    if v:
+        props["date:%s:start" % name] = v[:10]
+        props["date:%s:is_datetime" % name] = 0
+
+
+def touches(p):
+    """Every step that went out and every reply that came in, across active and archived sequences."""
+    out = []
+    folder = p["sequences"]
+    for f in sorted(os.listdir(folder)) if os.path.isdir(folder) else []:
+        seq = read_json(os.path.join(folder, f))
+        pid = seq["id"]
+        for st in seq["steps"]:
+            if st["status"] in ("done", "skipped"):
+                out.append({"key": "%s#%d" % (pid, st["n"]), "desk_id": pid, "archived": seq["status"] == "archived",
+                            "props": {"Touch": "%s, step %d: %s" % (pid, st["n"], st["purpose"]),
+                                      "Step": st["n"], "Channel": st["channel"],
+                                      "Result": st["result"] or ("skipped" if st["status"] == "skipped" else "sent"),
+                                      "Subject": st["subject"] or "", "Message": (st["body"] or "")[:1900]},
+                            "date": st["done_at"]})
+        for i, r in enumerate(seq.get("log", []), 1):
+            out.append({"key": "%s#in%d" % (pid, i), "desk_id": pid, "archived": seq["status"] == "archived",
+                        "props": {"Touch": "%s replied" % pid, "Channel": "reply in", "Result": "their reply",
+                                  "Message": r["text"][:1900]}, "date": r["date"]})
+    for t in out:
+        t["props"]["Touch key"] = t["key"]
+        t["props"]["Desk ID"] = t["desk_id"]
+        _date(t["props"], "Date", t.pop("date"))
+    return out
+
+
+def notion_payload(p):
+    s = read_json(p["settings"], {}) or {}
+    active = []
+    for r in read_csv(p["active"]):
+        props = {"Name": r["name"] or r["id"], "Desk ID": r["id"], "Company": r["company"], "Segment": r["segment"],
+                 "Status": "Your turn" if r["status"] == "your-turn" else "Active", "Next step": _num(r["next_step"]),
+                 "Next channel": r["next_channel"] or None, "Steps done": _num(r["steps_done"]),
+                 "Total steps": _num(r["total_steps"]), "Email": r["email"] or None, "Phone": r["phone"] or None}
+        _date(props, "Next due", r["next_due"])
+        _date(props, "Started", r["started"])
+        active.append(props)
+    archive = []
+    for r in read_csv(p["archive"]):
+        props = {"Name": r["name"] or r["id"], "Desk ID": r["id"], "Company": r["company"], "Segment": r["segment"],
+                 "Outcome": r["outcome"], "Steps done": _num(r["steps_done"]), "Total steps": _num(r["total_steps"]),
+                 "Note": r["note"], "Email": r["email"] or None, "Phone": r["phone"] or None}
+        for col, name in (("started", "Started"), ("ended", "Ended"), ("recontact", "Re-contact")):
+            _date(props, name, r[col])
+        archive.append(props)
+    dnc = []
+    for r in read_csv(p["dnc"]):
+        props = {"Name": r["name"] or r["email"] or r["phone"], "Company": r["company"], "Email": r["email"] or None,
+                 "Phone": r["phone"] or None, "What they said": r["said"]}
+        _date(props, "Date", r["date"])
+        dnc.append(props)
+    return {"notion": s.get("notion", {}), "active": active, "archive": archive, "do_not_contact": dnc,
+            "touches": touches(p), "active_ids": [r["Desk ID"] for r in active]}
+
+
+def cmd_notion(p, a):
+    payload = notion_payload(p)
+    if not payload["notion"].get("active"):
+        print("No Notion databases saved yet: desk.py setup --notion active=<collection id> archive=... dnc=... "
+              "touches=... page=<page id>.", file=sys.stderr)
+    print(json.dumps(payload, indent=1, ensure_ascii=False))
+
+
 def cmd_sheets(p, a):
     payload = sheets_payload(p, mark=a.mark_synced)
     if not payload["spreadsheet_id"]:
@@ -765,6 +902,8 @@ def main(argv=None):
     for k in ("name", "dealership", "address", "phone", "offer"):
         s.add_argument("--" + k)
     s.add_argument("--sheet-id", help="the Google Sheet that mirrors your lists (the long id in its URL)")
+    s.add_argument("--notion", nargs="+", metavar="NAME=ID",
+                   help="the Notion page and database ids: page=... active=... archive=... dnc=... touches=...")
     s = sub.add_parser("add")
     s.add_argument("--id")
     s.add_argument("--source", required=True, help='where you copied it from, e.g. "CRM lead", "LinkedIn"')
@@ -772,11 +911,18 @@ def main(argv=None):
     s.add_argument("--json", help="fields Claude already pulled out, as JSON")
     s.add_argument("--segment")
     s.add_argument("--at")
+    s = sub.add_parser("import")
+    s.add_argument("--file", required=True)
+    s.add_argument("--source", default="lead list")
+    s.add_argument("--limit", type=int)
+    s.add_argument("--at")
     s = sub.add_parser("consent")
     s.add_argument("--id", required=True)
     s.add_argument("--dnc-checked", help="date you checked the National and NJ Do Not Call lists")
     s.add_argument("--sms", help='where they gave written consent to texts, e.g. "opted in on credit app 2026-12-01"')
     s.add_argument("--no-sms", action="store_true")
+    s.add_argument("--email-status", choices=("safe", "risky", "invalid", "unknown"),
+                   help="result from check-if-email-exists; invalid drops the email steps")
     s = sub.add_parser("show")
     s.add_argument("--id", required=True)
     s = sub.add_parser("plan")
@@ -811,6 +957,7 @@ def main(argv=None):
     s.add_argument("--at")
     s = sub.add_parser("list")
     s.add_argument("--archive", action="store_true")
+    sub.add_parser("notion")
     s = sub.add_parser("sheets")
     s.add_argument("--mark-synced", action="store_true", help="run this after the Sheet was written")
     a = ap.parse_args(argv)
@@ -818,11 +965,11 @@ def main(argv=None):
     segments = read_json(SEGMENTS)
     try:
         {"setup": lambda: cmd_setup(p, a), "add": lambda: cmd_add(p, a, segments),
-         "consent": lambda: cmd_consent(p, a), "show": lambda: cmd_show(p, a),
+         "consent": lambda: cmd_consent(p, a), "import": lambda: cmd_import(p, a, segments), "show": lambda: cmd_show(p, a),
          "plan": lambda: cmd_plan(p, a, segments), "due": lambda: cmd_due(p, a), "next": lambda: cmd_next(p, a),
          "done": lambda: cmd_done(p, a), "skip": lambda: cmd_skip(p, a), "reply": lambda: cmd_reply(p, a),
          "archive": lambda: cmd_archive(p, a), "list": lambda: cmd_list(p, a),
-         "sheets": lambda: cmd_sheets(p, a)}[a.cmd]()
+         "sheets": lambda: cmd_sheets(p, a), "notion": lambda: cmd_notion(p, a)}[a.cmd]()
     except DeskError as e:
         print(e, file=sys.stderr)
         return 1

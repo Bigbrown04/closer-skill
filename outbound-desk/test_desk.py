@@ -195,5 +195,48 @@ class Sheets(DeskTest):
         self.assertEqual(pay["tabs"][1]["data"][1][-3], "not-interested")
 
 
+class Import(DeskTest):
+    def test_scraper_csv_becomes_profiles(self):
+        path = os.path.join(self.dir, "results.csv")
+        with open(path, "w") as fh:
+            fh.write("title,category,address,website,phone,emails,review_count,review_rating\n"
+                     "Shore Line Plumbing & Heating,Plumber,\"9 Bay Ave, Howell, NJ 07731\",shoreline.example,"
+                     "(732) 555-0111,office@shoreline.example,40,4.9\n"
+                     ",Plumber,,,,,,\n")
+        code, out = self.run_cmd("import", "--file", path, "--source", "Google Maps scraper")
+        self.assertIn("Imported 1 new", out)
+        prof = D.load_profile(self.p, "shore-line-plumbing-heating")
+        self.assertEqual(prof["segment"], "plumbing-hvac")
+        self.assertEqual(prof["city"], "Howell, NJ")
+        self.assertEqual(prof["email"], "office@shoreline.example")
+        self.run_cmd("consent", "--id", "shore-line-plumbing-heating", "--email-status", "invalid")
+        self.run_cmd("plan", "--id", "shore-line-plumbing-heating", "--start", "2026-12-14")
+        seq = D.read_json(os.path.join(self.p["sequences"], "shore-line-plumbing-heating.json"))
+        self.assertNotIn("email", [s["channel"] for s in seq["steps"]])
+
+
+class Notion(DeskTest):
+    def test_payload_moves_prospect_and_keeps_touches(self):
+        self.run_cmd("setup", "--notion", "active=a1", "archive=b2", "dnc=c3", "touches=d4", "page=e5")
+        self.add_all()
+        self.run_cmd("plan", "--id", "mike-green-acres", "--start", "2026-12-14")
+        self.run_cmd("done", "--id", "mike-green-acres", "--step", "1", "--approval", "yes", "--at", "2026-12-14T09:02")
+        pay = D.notion_payload(self.p)
+        self.assertEqual(pay["notion"]["touches"], "d4")
+        self.assertEqual(pay["active"][0]["Desk ID"], "mike-green-acres")
+        self.assertEqual(pay["active"][0]["date:Next due:start"], "2026-12-16")
+        self.assertEqual(pay["touches"][0]["props"]["Touch key"], "mike-green-acres#1")
+        self.assertFalse(pay["touches"][0]["archived"])
+        self.run_cmd("reply", "--id", "mike-green-acres", "--text", "Please remove me", "--at", "2026-12-15")
+        pay = D.notion_payload(self.p)
+        self.assertEqual(pay["active_ids"], [])
+        self.assertEqual(pay["archive"][0]["Outcome"], "opted-out")
+        self.assertEqual(pay["do_not_contact"][0]["Email"], "mike@greenacres-landscaping.example")
+        self.assertTrue(all(t["archived"] for t in pay["touches"]))
+        self.assertEqual(pay["touches"][-1]["props"]["Channel"], "reply in")
+        code, out = self.run_cmd("setup", "--notion", "bogus=1")
+        self.assertEqual(code, 1)
+
+
 if __name__ == "__main__":
     unittest.main()

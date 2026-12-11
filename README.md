@@ -82,6 +82,12 @@ accounts) and Claude in Chrome (the coach reads Google Meet's live captions).
    (set it once with `/outbound-desk setup` and the Sheet's link). The CSV files stay the master copy. This
    needs a Google Sheets tool connected to Claude, such as the free `mcp-google-sheets` server on your home
    computer; without one, use File, Import in Google Sheets to upload the CSVs.
+8. Say "sync to Notion" and Claude updates the **Outbound Desk** page in your Notion: Active Prospects,
+   Touches (every email and call, linked to the person), Past Prospects and Do Not Contact. When someone's
+   sequence ends, their page moves from Active to Past and their touches go with them.
+9. Got a Google Maps scraper `results.csv`? Say "import these leads". The skill also hands off to your other
+   plugins: an email check before sending, call prep and objection help, and copy polish (see the table in
+   `outbound-desk/SKILL.md`).
 
 ## How to use it
 
