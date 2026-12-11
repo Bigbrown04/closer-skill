@@ -512,7 +512,7 @@ class FleetNoScraper(DeskTest):
         try:
             D.write_json(os.path.join(self.dir, "places_usage.json"), {"2026-12": 895})
             code, out = self.run_cmd("fleet-search", "run", "--categories", "plumbing-hvac", "--no-safer",
-                                     "--at", "2026-12-15")
+                                     "--take", "1", "--at", "2026-12-15")
         finally:
             D.http_post_json = old
             del os.environ["GOOGLE_PLACES_API_KEY"]
@@ -523,6 +523,9 @@ class FleetNoScraper(DeskTest):
         listing = D.read_csv(os.path.join(self.dir, "fleet_search", "2026-12-15", "fleet_search.csv"))
         names = sorted(r["Business"] for r in listing)
         self.assertEqual(names, ["Green Acres Landscaping", "Shore Line Plumbing"])  # one row per business
+        self.assertEqual(sorted(r["Batch"] for r in listing), ["Later", "This week"])  # weekly batch size
+        self.assertEqual(listing[0]["Batch"], "This week")
+        self.assertIn("This week's batch: 1 to start", out)
 
 
 if __name__ == "__main__":

@@ -6,6 +6,11 @@
   "lon": -74.295,
   "radius_miles": 20
  },
+ "batch": {
+  "new_per_week": 20,
+  "part_split": 4,
+  "_about": "How big each weekly run is. Run one quarter of the towns a week (--part 1/4, 2/4, 3/4, 4/4), so every town is searched once a month: about 77 Google searches a week and about 306 a month, under the free monthly allowance. Of what comes back, only new_per_week businesses are marked This week to start a sequence (7 touches over 21 days each), which keeps you at roughly 20 to 25 touches a workday once three weeks of batches overlap. Raise it to 25 or 30 once you're keeping up; lower it in busy months. The rest are marked Later and stay in that week's fleet_search.csv."
+ },
  "categories": {
   "landscaping": [
    "landscaping company",

@@ -1029,7 +1029,19 @@ def cmd_fleet_finish(p, a, segments):
                     "Vehicles found": found, "Chevy comparable": chevy, "Vehicle proof": proof,
                     "Google rating": r.get("review_rating") or "", "Reviews": r.get("review_count") or "",
                     "Desk ID": pid})
-    out.sort(key=lambda x: (x["Category"], -(x["Trucks"] or 0) if x["Trucks"] != "" else 1, x["Miles"] or 99))
+    # The weekly batch: only so many new businesses start a sequence each week (fleet_search.json
+    # "batch"), so the touches stay workable. Best first: proven vehicles, then most trucks, then a way
+    # to reach them, then closest. The rest wait for next week ("Later") instead of being lost.
+    take = a.take if getattr(a, "take", None) is not None else (cfg.get("batch") or {}).get("new_per_week", 20)
+
+    def rank(x):
+        trucks = x["Trucks"] if isinstance(x["Trucks"], (int, float)) else 0
+        return (0 if x["Vehicles found"] else 1, -trucks, 0 if x["Phone"] else 1, 0 if x["Email"] else 1,
+                x["Miles"] if isinstance(x["Miles"], (int, float)) else 99)
+    for i, row in enumerate(sorted(out, key=rank)):
+        row["Batch"] = "This week" if i < take else "Later"
+    cols.insert(0, "Batch")
+    out.sort(key=lambda x: (x["Batch"] != "This week", x["Category"], rank(x)))
     combined = os.path.join(folder, "fleet_search.csv")
     write_csv(combined, cols, out)
     counts = {}
@@ -1042,6 +1054,11 @@ def cmd_fleet_finish(p, a, segments):
         print("  %-45s %4d businesses, %d with DOT-registered trucks, %d with vehicles we can prove" % (
             cat, n, trucks, seen))
     print("Saved %s" % combined)
+    now = [row for row in out if row["Batch"] == "This week"]
+    print("This week's batch: %d to start (the best %d by proof, trucks and contact info); %d marked Later."
+          % (len(now), take, len(out) - len(now)))
+    for row in now:
+        print("  %-40s %-28s %s" % (row["Business"], row["Category"], row["Desk ID"]))
     print('Next: desk.py table --file %s --name "Fleet search %s" (a Notion table with a board by category).'
           % (combined, when))
 
@@ -1821,7 +1838,9 @@ def main(argv=None):
             f.add_argument("--dry-run", action="store_true")
             f.add_argument("--no-enrich", action="store_true")
             f.add_argument("--no-safer", action="store_true")
+            f.add_argument("--take", type=int, help="how many to mark This week (default batch.new_per_week)")
     f = fsub.add_parser("finish")
+    f.add_argument("--take", type=int, help="how many to mark This week (default batch.new_per_week)")
     f.add_argument("--folder", required=True, help="the closer/fleet_search/<date> folder")
     f.add_argument("--radius", type=float)
     f.add_argument("--no-enrich", action="store_true")
