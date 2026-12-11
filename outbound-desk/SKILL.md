@@ -193,7 +193,8 @@ python3 "${CLAUDE_SKILL_DIR}/desk.py" note --id <id> --source last30days --text 
     - **New customer.** The user pastes the text of their FOCUS and Mastermind screens, led by a header
       line like `C07 | Smith #48213 | VIN ...123456 | Notes: loves the Silverado | Lease? Y`. Read it and
       write the JSON that `concierge.py`'s docstring describes (`focus`, `mastermind`, `header`,
-      `consent`). Put Focus's "Estimated mileage" in `estimated_mileage`; never the plain "Mileage" under
+      `consent`). Copy numbers exactly; anything cut off or missing is "NOT VISIBLE", never a guess (the
+      result lists them so the user can re-copy). Put Focus's "Estimated mileage" in `estimated_mileage`; never the plain "Mileage" under
       "Mileage at Sale". Ask for the consent status if the paste doesn't show it. Run `python3
       concierge.py build --json <file>`.
     - **HOLD.** If Focus shows a salesperson other than the user, or none, the result is HOLD: tell the
@@ -211,8 +212,10 @@ python3 "${CLAUDE_SKILL_DIR}/desk.py" note --id <id> --source last30days --text 
     - **Touch done.** When the user says "touch N done by text/email/call" for someone: read their
       Sequences row, run `concierge.py next --json <row> --done N --channel <channel>`, and update the row
       with the `notion` block (Touch #, Channel used, Date contacted, Status, and the next touch's three
-      scripts, which replace the old ones). The formula then dates the next touch. After touch 5 the
-      status becomes No response and the formula brings them back in 90 days. Never leave a row on a touch
+      scripts, which replace the old ones). The formula then dates the next touch. Each lane follows
+      the playbook's cadence table (4 to 8 touches over about 30 days, opening with a live call; a text
+      touch without written consent becomes a call, or an email on Do Not Call). After the last touch the
+      status becomes No response, which is the monthly nurture; their next service visit restarts the lane. Never leave a row on a touch
       the user said is done.
     - **Reply.** `concierge.py reply --json <row> --how "Replied to text" --said "<what they said>"`:
       create the Warm Leads row (Source sequence pointing at their Sequences row) and update the

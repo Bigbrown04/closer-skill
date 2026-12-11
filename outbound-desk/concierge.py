@@ -31,12 +31,12 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 CONFIG = os.path.join(HERE, "concierge.json")
-TOUCHES = 5
 MAKES = r"(chevrolet|chevy|gmc|ford|ram|dodge|toyota|honda|nissan|jeep|hyundai|kia|subaru|mazda|volkswagen|vw|" \
         r"bmw|mercedes-benz|mercedes|audi|lexus|acura|infiniti|buick|cadillac|lincoln|chrysler|tesla|volvo)"
-BANNED = re.compile(r"\$|\bprices?\b|\bpricing\b|\bpayments?\b|\bmonthly\b|\bapr\b|\brates?\b|\bdiscounts?\b|"
-                    r"\brebates?\b|\u2014|just checking in", re.I)
-CHANNEL_ORDER = ["text", "call", "email", "text", "email"]
+BANNED = re.compile(r"\$|\bprices?\b|\bpricing\b|\bpayments?\b|\bmonthly\b|\bper month\b|\bapr\b|\brates?\b|"
+                    r"\bdiscounts?\b|\brebates?\b|\bpayoff\b|\bmsrp\b|cash back|below invoice|\bdown payment|"
+                    r"due at signing|act now|limited time|last chance|don't miss out|\bhurry\b|\bguaranteed\b|"
+                    r"best deal|lowest|\u2014|just checking in|just following up", re.I)
 CHANNEL_NAME = {"text": "Text", "email": "Email", "call": "Phone/Voicemail"}
 REP_NAMES = ("zack", "zachary")
 
@@ -102,7 +102,7 @@ def is_zack(name):
 def reconcile(data, today):
     f, m, h = data.get("focus") or {}, data.get("mastermind") or {}, data.get("header") or {}
     flags = []
-    has_focus = any(v not in (None, "") for v in f.values())
+    has_focus = any(v not in (None, "") and str(v).strip().upper() != "NOT VISIBLE" for v in f.values())
     rep = f.get("salesperson")
     if has_focus and not rep:
         hold = "Focus shows no assigned salesperson. Check who owns this customer before anything is drafted."
@@ -133,6 +133,13 @@ def reconcile(data, today):
     last = (f.get("last_name") or m.get("last_name") or h.get("name") or "").strip().title() or None
     if not has_focus:
         flags.append("No Focus profile: running on Mastermind alone.")
+    missing = ["%s %s" % (src, k) for src, part in (("Focus", f), ("Mastermind", m)) for k, v in part.items()
+               if str(v).strip().upper() == "NOT VISIBLE"]
+    if missing:
+        flags.append("NOT VISIBLE, re-copy: " + ", ".join(missing))
+    allow = num(m.get("mileage_allowance"))
+    if allow and mileage and mileage > allow:
+        flags.append("Over the lease mileage allowance ({:,.0f} vs {:,.0f}).".format(mileage, allow))
     return {"hold": hold, "flags": flags, "first": first, "last": last, "vehicle": vehicle,
             "model": model_of(vehicle), "vin": f.get("vin") or h.get("vin"), "equity": equity, "mileage": mileage,
             "maturity": maturity.isoformat() if maturity else None, "months_left": months, "deal": deal,
@@ -182,7 +189,9 @@ def fields(rec, today):
     return {"first": rec["first"] or "[fill: first name]", "model": model, "models": plural(model),
             "when": when_text(rec["maturity"], today), "p95": p95,
             "p95_and": (", and " + p95) if good else "",
-            "miles_clause": (", and it's at {:,.0f} miles now".format(rec["mileage"])) if rec["mileage"] else ""}
+            "miles_clause": (", and it's at {:,.0f} miles now".format(rec["mileage"])) if rec["mileage"] else "",
+            "miles_milestone": (" is at {:,.0f} miles".format(rec["mileage"])) if rec["mileage"]
+            else " has been with you a while"}
 
 
 def fill(text, f):
@@ -215,11 +224,15 @@ def channels(rec):
     return ok
 
 
+def touches(lane):
+    return len(config()["lanes"][lane]["touches"])
+
+
 def draft(rec, lane, touch, today):
     cfg = config()
     me = cfg["me"]
     ln = cfg["lanes"][lane]
-    t = ln["touches"][min(touch, TOUCHES) - 1]
+    t = ln["touches"][min(touch, len(ln["touches"])) - 1]
     f = fields(rec, today)
     hook, ask = fill(t["hook"], f), fill(t["ask"], f)
     # every marketing text carries the STOP line (NJ: required on the first one; always is simplest and safe)
@@ -229,23 +242,29 @@ def draft(rec, lane, touch, today):
         sig += "\n[fill: dealership street address (required in marketing email)]"
     email = "Subject: %s\n\nHey %s,\n\n%s %s\n\n%s\n\n%s\n\nIf you'd rather not hear from me, reply \"stop\" and I won't email again." % (
         fill(ln["subject"], f), f["first"], "It's %s." % me["self_id"], hook, ask, sig)
+    ok = channels(rec)
+    phone = me.get("phone") or "[fill: your cell]"
+    follow = "text" if "text" in ok else "email"
     call = 'Opener: "Hey %s, it\'s %s. %s %s"\nIf they\'re interested: ask them to send a few photos and the vehicle info ' \
-           'in the app so you can give them an accurate appraisal. Ask for a time only after they say yes.\n' \
-           'Voicemail (under 20 seconds): "Hey %s, it\'s %s. %s Give me a call back when you get a second."' % (
-               f["first"], me["self_id"], hook, ask, f["first"], me["self_id"], hook)
+           'in the app so you can give them an accurate appraisal. Ask for a time only after they say yes, with two ' \
+           'choices (like Thursday at 4:30 or Saturday at 10).\n' \
+           'Voicemail (about 20 seconds, live only): "Hey %s, it\'s %s. %s No need to call back, I\'ll shoot you a ' \
+           'quick %s. If you\'d rather talk, I\'m at %s, again, %s."' % (
+               f["first"], me["self_id"], hook, ask, f["first"], me["self_id"], hook, follow, phone, phone)
     scripts = {"text": text, "email": email, "call": call}
     problems = check(scripts)
     if problems:
         raise ConciergeError("Draft broke a wording rule, nothing written: " + "; ".join(problems))
-    ok = channels(rec)
-    want = CHANNEL_ORDER[(touch - 1) % len(CHANNEL_ORDER)]
+    want = t["channel"]
     use = want if want in ok else ("call" if "call" in ok and want == "text" else "email")
     return scripts, use, ok
 
 
 def next_steps(rec, lane, use, ok, touch):
-    steps = ["Touch %d: send the %s script%s." % (touch, use, "" if use == "email" else
-                                                  " between 8am and 9pm their time")]
+    cfg = config()
+    when = {"call": cfg["calls"], "text": cfg["texts"], "email": "any time"}[use]
+    steps = ["Touch %d of %d: %s script (%s). Never outside 8am to 9pm their time." % (
+        touch, touches(lane), use, when)]
     if "text" not in ok:
         steps.append("No written text consent on file, so no marketing texts (NJ). Use the email or call script.")
     if "call" not in ok:
@@ -303,7 +322,9 @@ def cmd_build(data, today):
         props["Email"] = rec["email"]
     return {"status": "OK", "customer": name, "lane": lane, "lane_name": cfg["lanes"][lane]["name"],
             "why": cfg["lanes"][lane]["why"], "flags": rec["flags"], "touch": 1, "channel": use,
-            "scripts": scripts, "next_steps": next_steps(rec, lane, use, ok, 1), "notion": props}
+            "scripts": scripts, "notion": props,
+            "next_steps": ["Check the three numbers that decide the lane against your screens: maturity date, "
+                           "equity (and its sign), and miles vs. allowance."] + next_steps(rec, lane, use, ok, 1)}
 
 
 def lane_from_name(name):
@@ -331,11 +352,11 @@ def cmd_next(row, done, channel, when, today):
     rec = row_record(row)
     props = {"Touch #": done, "Channel used": CHANNEL_NAME[channel], "date:Date contacted:start": when.isoformat(),
              "date:Date contacted:is_datetime": 0, "date:Next date override:start": None}
-    if done >= TOUCHES:
+    if done >= touches(lane):
         props["Status"] = "No response"
         return {"customer": row.get("Customer"), "finished": True, "notion": props,
-                "note": "That was the last touch. Status is now No response, so the formula brings them back in "
-                        "90 days. Scripts were left as they are."}
+                "note": "That was the last touch. Status is now No response: monthly nurture (the formula brings "
+                        "them back in 90 days). Their next service visit restarts the lane."}
     props["Status"] = "In sequence"
     scripts, use, ok = draft(rec, lane, done + 1, today)
     props.update({"Text script": scripts["text"], "Email script": scripts["email"], "Call script": scripts["call"]})

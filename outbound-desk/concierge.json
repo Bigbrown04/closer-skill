@@ -1,5 +1,5 @@
 {
- "_about": "Customer outbound (Bowtie Concierge): service-drive customers from FOCUS and Mastermind. Each lane has 5 touches; each touch has a hook and an ask. concierge.py turns them into a text, an email and a call script. Rules: open with 'Hey {first},', the first touch's hook starts 'I noticed your...', asks are 'Would it be interesting if I...' or 'Would it be crazy if...', never a price, payment, rate, discount, rebate or dollar figure, texts stay at three sentences plus the STOP line, no em dashes, never 'just checking in'. {p95} is the 95th-percentile trade line; it only appears where equity is $0 or more, because you back it with your offer.",
+ "_about": "Customer outbound (Bowtie Concierge): service-drive customers from FOCUS and Mastermind. Each lane's touches follow the playbook's per-lane cadence table (day, channel, talking point); each touch has a hook and an ask. concierge.py turns them into a text, an email and a call script. Rules: open with 'Hey {first},', the first touch's hook starts 'I noticed your...', asks are 'Would it be interesting if I...' or 'Would it be crazy if...', never a price, payment, rate, discount, rebate or dollar figure, texts stay at three sentences plus the STOP line, no em dashes, never 'just checking in'. {p95} is the 95th-percentile trade line; it only appears where equity is $0 or more, because you back it with your offer.",
  "me": {
   "first": "Zack",
   "self_id": "Zack from Lester Glenn Freehold Chevy",
@@ -13,161 +13,305 @@
   "1": {
    "name": "Lease maturing <6mo",
    "why": "Lease ends within 6 months (timing decides this lane, even with negative equity)",
-   "subject": "Your {model}'s lease timing",
+   "subject": "your {model} lease timeline",
    "touches": [
     {
+     "day": 1,
+     "channel": "call",
      "hook": "I noticed your {model}'s lease wraps up {when}{p95_and}.",
-     "ask": "Would it be interesting if I sent you a few options before then?"
+     "ask": "Would it be interesting if I mapped out your options now so nothing sneaks up on you?"
     },
     {
-     "hook": "With your lease ending {when}, I'd rather you have a plan than a surprise.",
-     "ask": "Would it be interesting if I laid out your options side by side?"
+     "day": 1,
+     "channel": "text",
+     "hook": "Your {model}'s lease wraps up {when}, and a 15-minute options review takes the guesswork out of it.",
+     "ask": "Would it be crazy to grab 15 minutes on it this week or next?"
     },
     {
-     "hook": "A lot of {model} drivers lock in their next one a couple of months before turn-in.",
-     "ask": "Would it be crazy if I pulled a couple that match what you drive now?"
+     "day": 3,
+     "channel": "email",
+     "hook": "There are usually three paths at lease end: turn it in, keep it, or move into something new, and I put together a simple turn-in checklist.",
+     "ask": "Would it be interesting if I walked you through it?"
     },
     {
-     "hook": "{models} are some of the most asked-for vehicles on our lot right now.",
-     "ask": "Would it be interesting if I had you snap a few photos in our app so I can get you an exact appraisal?"
+     "day": 7,
+     "channel": "call",
+     "hook": "Before your {model} goes back {when}, a pre-turn-in inspection can catch anything worth fixing first.",
+     "ask": "Would it be crazy if I set one up for your next service visit?"
     },
     {
-     "hook": "I don't want your lease end to sneak up on you, so this is my last note for now.",
-     "ask": "Would it be interesting if I reached back out closer to {when}?"
+     "day": 10,
+     "channel": "text",
+     "hook": "The new {model} just landed, and a lot changed since you got yours.",
+     "ask": "Would it be interesting to see it next time you're in for service?"
+    },
+    {
+     "day": 14,
+     "channel": "email",
+     "hook": "Here's a quick recap of your lease-end options, so you can decide on your own timeline.",
+     "ask": "Would it be interesting if I held a spot for you to go over them?"
+    },
+    {
+     "day": 21,
+     "channel": "call",
+     "hook": "Your lease end is getting closer, and the inspection is the one step that makes turn-in easy.",
+     "ask": "Would it be crazy to book that inspection now?"
+    },
+    {
+     "day": 30,
+     "channel": "text",
+     "hook": "I want your lease end to be the easiest part of your month.",
+     "ask": "Would it be interesting if I held a spot for you closer to {when}?"
     }
    ]
   },
   "2": {
    "name": "Lease w/ equity",
    "why": "Leased, equity is $0 or more",
-   "subject": "Your {model} is in a good spot",
+   "subject": "quick question on your {model}",
    "touches": [
     {
+     "day": 1,
+     "channel": "call",
      "hook": "I noticed your {model} is in a great spot on its lease, and {p95}.",
-     "ask": "Would it be interesting if I showed you what that could open up for you?"
+     "ask": "Would it be interesting if I got you a real appraisal so you know exactly where you stand?"
     },
     {
-     "hook": "Leases in a good spot like yours can often be traded early.",
-     "ask": "Would it be crazy if I ran the options for you?"
+     "day": 1,
+     "channel": "text",
+     "hook": "{models} like yours are exactly what our pre-owned team is looking for.",
+     "ask": "Would it be crazy to get you a quick trade number this week or next?"
     },
     {
-     "hook": "The quickest way to know exactly where you stand is a two-minute appraisal from your phone.",
-     "ask": "Would it be interesting if I sent you the link?"
+     "day": 3,
+     "channel": "email",
+     "hook": "Clean {models} are wanted on our pre-owned lot, and a lease in a good spot like yours can often be traded early.",
+     "ask": "Would it be interesting if I set up a 15-minute appraisal, no obligation?"
     },
     {
-     "hook": "{models} are some of the most asked-for trades we're seeing.",
-     "ask": "Would it be interesting if I sent a couple of options that fit how you drive?"
+     "day": 6,
+     "channel": "call",
+     "hook": "A 15-minute appraisal is the fastest way to see what your {model} opens up for you.",
+     "ask": "Would it be crazy to book one around your next service?"
     },
     {
+     "day": 9,
+     "channel": "text",
+     "hook": "Your next service visit is the easiest time to get the appraisal done, since you're here anyway.",
+     "ask": "Would it be interesting if I lined it up for that day?"
+    },
+    {
+     "day": 14,
+     "channel": "email",
+     "hook": "The appraisal is yours whether you trade or not, and plenty of people just like knowing where they stand.",
+     "ask": "Would it be interesting to have it ready for you?"
+    },
+    {
+     "day": 21,
+     "channel": "call",
+     "hook": "I'd hate for you to miss what your {model} could do for you right now.",
+     "ask": "Would it be crazy to get it on the calendar?"
+    },
+    {
+     "day": 30,
+     "channel": "text",
      "hook": "I'll leave it here so I don't crowd your phone.",
-     "ask": "Would it be interesting if I checked back in a couple of months to see where things stand?"
+     "ask": "Would it be interesting if I checked back closer to your lease end?"
     }
    ]
   },
   "3": {
    "name": "Lease no equity",
    "why": "Leased, no equity yet: a check-in, no trade pressure",
-   "subject": "How's the {model} treating you?",
+   "subject": "your {model} lease end, made simple",
    "touches": [
     {
-     "hook": "I noticed your {model} still has some time left on the lease, so there's no rush at all.",
-     "ask": "Would it be interesting if I kept an eye out and let you know when the timing makes sense?"
+     "day": 1,
+     "channel": "call",
+     "hook": "I noticed your {model} still has some time on the lease, so there's no rush at all.",
+     "ask": "Would it be interesting if I walked you through your lease-end options so you have a plan?"
     },
     {
-     "hook": "Is the {model} still doing everything you need it to?",
-     "ask": "Would it be interesting if I sent over what's new on the {model} this year?"
+     "day": 2,
+     "channel": "email",
+     "hook": "Turning in a lease is simpler than most people think, and I put together a short guide.",
+     "ask": "Would it be interesting if I sent it over?"
     },
     {
-     "hook": "If anything ever comes up with the {model}, I can get you in with our service team quickly.",
-     "ask": "Would it be crazy if I sent you my cell so you have it?"
+     "day": 5,
+     "channel": "text",
+     "hook": "A pre-inspection before turn-in can save you surprises later.",
+     "ask": "Would it be crazy to set one up at your next service?"
     },
     {
-     "hook": "A lot of people like to see what's out there a few months before they need to.",
-     "ask": "Would it be interesting if I sent you a couple to look at, no strings?"
+     "day": 9,
+     "channel": "call",
+     "hook": "Your next service visit is a good time to do the inspection or take a quick test drive.",
+     "ask": "Would it be interesting if I lined it up for that day?"
     },
     {
-     "hook": "I'll step back for now so I'm not in your way.",
-     "ask": "Would it be interesting if I reached out when you're closer to the end of the lease?"
+     "day": 14,
+     "channel": "email",
+     "hook": "There's a lot new on the {model} this year, including the EV updates.",
+     "ask": "Would it be interesting if I sent you the highlights?"
+    },
+    {
+     "day": 21,
+     "channel": "text",
+     "hook": "We've got a test-drive day coming up, and you'd be welcome.",
+     "ask": "Would it be interesting if I saved you a spot?"
+    },
+    {
+     "day": 30,
+     "channel": "call",
+     "hook": "When your lease end gets close, I can take care of the whole turn-in for you.",
+     "ask": "Would it be crazy if I handled that for you when the time comes?"
     }
    ]
   },
   "4": {
    "name": "Finance w/ equity",
    "why": "Financed, equity is $0 or more",
-   "subject": "Your {model} is in a good spot",
+   "subject": "quick question on your {model}",
    "touches": [
     {
-     "hook": "I noticed your {model} is in a great spot, and {p95}.",
-     "ask": "Would it be interesting if I showed you what that could open up for you?"
+     "day": 1,
+     "channel": "call",
+     "hook": "I noticed your {model} is one of the most requested on our lot, and {p95}.",
+     "ask": "Would it be interesting if I got you a real appraisal so you know where you stand?"
     },
     {
-     "hook": "When a trade is worth this much, it can do a lot of the heavy lifting on the next one.",
-     "ask": "Would it be crazy if I ran the options for you?"
+     "day": 1,
+     "channel": "text",
+     "hook": "I can put a written appraisal together on your {model}.",
+     "ask": "Would it be crazy to get you a quick trade number, no strings?"
     },
     {
-     "hook": "The quickest way to know exactly where you stand is a two-minute appraisal from your phone.",
-     "ask": "Would it be interesting if I sent you the link?"
+     "day": 3,
+     "channel": "email",
+     "hook": "An appraisal is yours to keep whether you trade or not, and most people just like knowing where they stand.",
+     "ask": "Would it be interesting if I set one up around your next service, so it's no extra trip?"
     },
     {
-     "hook": "{models} are some of the most asked-for trades we're seeing.",
-     "ask": "Would it be interesting if I sent a couple of options that fit how you drive?"
+     "day": 7,
+     "channel": "call",
+     "hook": "Your next service visit is the easiest time to get the appraisal done.",
+     "ask": "Would it be crazy to book it for that day?"
     },
     {
+     "day": 10,
+     "channel": "text",
+     "hook": "While your {model} is in for service, we can do a complimentary health check and the appraisal together.",
+     "ask": "Would it be interesting if I set that up?"
+    },
+    {
+     "day": 14,
+     "channel": "email",
+     "hook": "A few things you might like are standard on the new {model} now.",
+     "ask": "Would it be interesting if I sent you the highlights?"
+    },
+    {
+     "day": 21,
+     "channel": "call",
+     "hook": "I'd hate for you to miss what your {model} could do for you right now.",
+     "ask": "Would it be crazy to get it on the calendar?"
+    },
+    {
+     "day": 30,
+     "channel": "text",
      "hook": "I'll leave it here so I don't crowd your phone.",
-     "ask": "Would it be interesting if I checked back in a couple of months to see where things stand?"
+     "ask": "Would it be interesting if I checked back at your next service?"
     }
    ]
   },
   "5": {
    "name": "Finance no equity",
    "why": "Financed, no equity yet: curiosity and relationship, not trade value",
-   "subject": "How's the {model} treating you?",
+   "subject": "your {model} and your warranty",
    "touches": [
     {
-     "hook": "I noticed your {model} has been with you a while now, and I wanted to see how it's treating you.",
-     "ask": "Would it be interesting if I sent over what's new on the {model} this year?"
+     "day": 1,
+     "channel": "call",
+     "hook": "I noticed your {model}{miles_milestone}, and I wanted to make sure you know what's still covered.",
+     "ask": "Would it be interesting if I sent you a quick rundown?"
     },
     {
-     "hook": "Is the {model} still doing everything you need it to?",
-     "ask": "Would it be crazy if I sent you a couple of ideas for when you're ready, no rush?"
+     "day": 3,
+     "channel": "email",
+     "hook": "Here's what's typically covered before the factory warranty ends, so nothing slips by.",
+     "ask": "Would it be interesting if I checked your {model}'s coverage for you?"
     },
     {
-     "hook": "If anything ever comes up with the {model}, I can get you in with our service team quickly.",
-     "ask": "Would it be interesting if I sent you my cell so you have it?"
+     "day": 7,
+     "channel": "text",
+     "hook": "I can get your {model} a complimentary health check next time it's in.",
+     "ask": "Would it be crazy if I saved you a slot?"
     },
     {
-     "hook": "Some people like to see what's out there long before they need to.",
-     "ask": "Would it be interesting if I kept you posted when something good comes in?"
+     "day": 14,
+     "channel": "call",
+     "hook": "I'll keep your appraisal ready for whenever the timing's right, no rush.",
+     "ask": "Would it be interesting if I sent it once it's ready?"
     },
     {
-     "hook": "I'll step back for now so I'm not in your way.",
-     "ask": "Would it be interesting if I reached back out in a few months?"
+     "day": 21,
+     "channel": "email",
+     "hook": "A few maintenance tips for your {model}, plus a quick recall check.",
+     "ask": "Would it be interesting if I ran the recall check for you?"
+    },
+    {
+     "day": 30,
+     "channel": "text",
+     "hook": "Values move around, and yours could look different in a few months.",
+     "ask": "Would it be interesting if I flagged you when it changes?"
     }
    ]
   },
   "6": {
    "name": "Cash/paid-off",
    "why": "Paid cash or the loan is paid off",
-   "subject": "Your paid-off {model}",
+   "subject": "your {model}, owned outright",
    "touches": [
     {
-     "hook": "I noticed your {model} is paid off, which puts you in a great spot, and {p95}.",
-     "ask": "Would it be interesting if I showed you what it's worth today?"
+     "day": 1,
+     "channel": "call",
+     "hook": "I noticed your {model} is paid off, and {p95}.",
+     "ask": "Would it be interesting if I sent you what it would bring today, even if you don't buy from us?"
     },
     {
-     "hook": "Owning it outright gives you every option on the table.",
-     "ask": "Would it be crazy if I sent you what an upgrade could look like?"
+     "day": 2,
+     "channel": "text",
+     "hook": "I can put a written appraisal together on your {model}, just so you know where it stands.",
+     "ask": "Is it a bad idea to send it over, no strings?"
     },
     {
-     "hook": "The quickest way to know exactly where you stand is a two-minute appraisal from your phone.",
-     "ask": "Would it be interesting if I sent you the link?"
+     "day": 5,
+     "channel": "email",
+     "hook": "Owning it outright is a great spot, and some owners like knowing whether to sell or trade when the time comes.",
+     "ask": "Would it be crazy if I sent you a quick explainer on both?"
     },
     {
-     "hook": "{models} are some of the most asked-for trades we're seeing.",
-     "ask": "Would it be interesting if I sent a couple of options that fit how you drive?"
+     "day": 9,
+     "channel": "call",
+     "hook": "A 15-minute appraisal at your next service gives you an honest number to keep in your back pocket.",
+     "ask": "Would it be interesting if I booked it for that day?"
     },
     {
-     "hook": "I'll leave it here so I don't crowd your phone.",
+     "day": 14,
+     "channel": "text",
+     "hook": "Chevy added a lot of safety and tech since your {model} came out.",
+     "ask": "Would it be interesting if I sent you a two-minute video?"
+    },
+    {
+     "day": 21,
+     "channel": "email",
+     "hook": "Our pre-owned team is short on clean {models} like yours.",
+     "ask": "Would it be interesting if I had them take a look?"
+    },
+    {
+     "day": 30,
+     "channel": "call",
+     "hook": "I'll leave it here, and your appraisal is ready whenever you want it.",
      "ask": "Would it be interesting if I checked back in a few months?"
     }
    ]
@@ -175,56 +319,78 @@
   "7": {
    "name": "Service lane",
    "why": "Service customer with no deal data: repair visits vs. how the vehicle is holding up",
-   "subject": "How your {model} is holding up",
+   "subject": "thanks for choosing our shop",
    "touches": [
     {
-     "hook": "I noticed your {model} has been in to see us for service{miles_clause}.",
-     "ask": "Would it be interesting if I showed you how it's holding up against something newer?"
+     "day": 1,
+     "channel": "call",
+     "hook": "I noticed your {model} has been in to see us for service{miles_clause}, and I wanted to say thanks for trusting our shop.",
+     "ask": "Would it be interesting if I got you an appraisal while it's here, so you know where it stands?"
     },
     {
-     "hook": "This is about the point where a lot of {model} owners start weighing repairs against what's next.",
-     "ask": "Would it be crazy if I gave it a quick health check next time you're in?"
+     "day": 3,
+     "channel": "email",
+     "hook": "We can do a complimentary health check and recall check on your {model} next time it's in.",
+     "ask": "Would it be interesting if I set that up?"
     },
     {
-     "hook": "The quickest way to see where you stand is a two-minute appraisal from your phone.",
-     "ask": "Would it be interesting if I sent you the link?"
+     "day": 7,
+     "channel": "text",
+     "hook": "If you're ever weighing a repair against something newer, I'm happy to give you a second opinion.",
+     "ask": "Would it be crazy to keep my number for that?"
     },
     {
-     "hook": "{models} are some of the most asked-for trades we're seeing.",
-     "ask": "Would it be interesting if I sent a couple of options that fit how you drive?"
+     "day": 14,
+     "channel": "call",
+     "hook": "We have a test-drive event coming up, and you'd be welcome to stop by.",
+     "ask": "Would it be interesting if I saved you a spot?"
     },
     {
-     "hook": "I'll step back for now so I'm not in your way.",
-     "ask": "Would it be interesting if I said hi next time you're in for service?"
+     "day": 21,
+     "channel": "email",
+     "hook": "Here's what's new from Chevy this year.",
+     "ask": "Would it be interesting if I sent you the highlights?"
+    },
+    {
+     "day": 30,
+     "channel": "text",
+     "hook": "Hope the {model} is running smooth since your last visit.",
+     "ask": "Would it be interesting if I said hi after your next service?"
     }
    ]
   },
   "8": {
    "name": "Concierge/Referral",
    "why": "No strong fit in another lane: relationship and referrals",
-   "subject": "How are you loving the {model}?",
+   "subject": "a small thank-you",
    "touches": [
     {
-     "hook": "I noticed your {model} comes to us for service, and I wanted to ask how you're loving it.",
-     "ask": "Would it be interesting if I sent you my cell for anything car-related?"
+     "day": 1,
+     "channel": "call",
+     "hook": "I noticed your {model} comes to us for service, and I wanted to say thanks and ask how you're loving it.",
+     "ask": "Would it be crazy to keep me in mind if anyone you know is shopping?"
     },
     {
-     "hook": "I work almost entirely off referrals from people like you.",
-     "ask": "Would it be crazy if I asked you to pass my name along to anyone looking?"
+     "day": 3,
+     "channel": "text",
+     "hook": "Here's my contact info so you have it handy.",
+     "ask": "Would it be interesting if I took care of anyone you send my way?"
     },
     {
-     "hook": "If anything ever comes up with the {model}, I can get you in with our service team quickly.",
-     "ask": "Would it be interesting if I made that easy for you next time?"
+     "day": 14,
+     "channel": "email",
+     "hook": "Here's how I take care of referrals: they get the same attention you'd get, start to finish.",
+     "ask": "Would it be crazy to keep me in mind?"
     },
     {
-     "hook": "If friends or family ever ask where to go for their next one, I'll take great care of them.",
-     "ask": "Would it be interesting if I sent you my card to share?"
-    },
-    {
-     "hook": "Thanks for trusting us with your {model}.",
+     "day": 45,
+     "channel": "call",
+     "hook": "Hope the {model} is still treating you well.",
      "ask": "Would it be interesting if I checked in once in a while?"
     }
    ]
   }
- }
+ },
+ "calls": "Wed/Thu first, 8-9am or 4-6pm their time; live voicemail only",
+ "texts": "10am-7pm their time; never more than three contacts in 24 hours"
 }

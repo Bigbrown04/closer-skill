@@ -32,7 +32,7 @@ class Build(unittest.TestCase):
         self.assertIn("Silverados like yours are in the 95th percentile", t)
         self.assertTrue(t.endswith("Reply STOP to opt out."))
         self.assertEqual(C.check(out["scripts"]), [])
-        self.assertEqual(out["channel"], "text")
+        self.assertEqual(out["channel"], "call")  # the playbook opens every lane with a live call
         n = out["notion"]
         self.assertEqual((n["Lane"], n["Status"], n["Touch #"]), ("Lease maturing <6mo", "Not started", 0))
         self.assertEqual(n["Est. equity ($)"], 24890)
@@ -78,8 +78,11 @@ class Build(unittest.TestCase):
         self.assertEqual(C.cmd_build(d, TODAY)["lane"], "8")
 
     def test_no_written_consent_means_no_text(self):
+        rec = C.reconcile(cust(consent="EBR (RO date)"), TODAY)
+        _, use, ok = C.draft(rec, "1", 2, TODAY)  # touch 2 is a text in the playbook
+        self.assertEqual(use, "call")
+        self.assertIn("shoot you a quick email", C.draft(rec, "1", 1, TODAY)[0]["call"])
         out = C.cmd_build(cust(consent="EBR (RO date)"), TODAY)
-        self.assertEqual(out["channel"], "call")
         self.assertIn("No written text consent", " ".join(out["next_steps"]))
         out = C.cmd_build(cust(consent="DNC"), TODAY)
         self.assertEqual(out["channel"], "email")
@@ -88,11 +91,17 @@ class Build(unittest.TestCase):
         cfg = C.config()
         rec = C.reconcile(cust(), TODAY)
         for lane in cfg["lanes"]:
-            for touch in range(1, C.TOUCHES + 1):
+            for touch in range(1, C.touches(lane) + 1):
                 scripts, _, _ = C.draft(rec, lane, touch, TODAY)
                 self.assertEqual(C.check(scripts), [], (lane, touch))
                 self.assertNotIn("[fill:", scripts["text"], (lane, touch))
             self.assertTrue(cfg["lanes"][lane]["touches"][0]["hook"].startswith("I noticed your"), lane)
+
+    def test_not_visible_and_mileage_flags(self):
+        out = C.cmd_build(cust(mastermind={"equity": "NOT VISIBLE", "mileage_allowance": "24,000"}), TODAY)
+        flags = " ".join(out["flags"])
+        self.assertIn("NOT VISIBLE, re-copy: Mastermind equity", flags)
+        self.assertIn("Over the lease mileage allowance", flags)
 
     def test_banned_words_are_caught(self):
         bad = {"text": "Hey Jo, it's Zack. Your monthly payment could drop $50. Ok?", "email": "", "call": ""}
@@ -109,10 +118,10 @@ class Next(unittest.TestCase):
         self.assertEqual((n["Touch #"], n["Channel used"], n["Status"]), (1, "Text", "In sequence"))
         self.assertEqual(n["date:Date contacted:start"], "2026-12-11")
         self.assertEqual(out["touch"], 2)
-        self.assertIn("lease ending in May", n["Text script"])
+        self.assertIn("lease wraps up in May", n["Text script"])
 
     def test_last_touch_parks(self):
-        out = C.cmd_next(self.ROW, 5, "email", TODAY, TODAY)
+        out = C.cmd_next(self.ROW, 8, "text", TODAY, TODAY)
         self.assertEqual(out["notion"]["Status"], "No response")
 
     def test_reply_and_stop(self):
