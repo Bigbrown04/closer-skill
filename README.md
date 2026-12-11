@@ -92,7 +92,7 @@ accounts) and Claude in Chrome (the coach reads Google Meet's live captions).
     trucks (power units) and drivers they have registered, and when they last updated it. That shows in
     Notion, and step 1 can open with "I noticed you run 7 trucks under your DOT number." Claude can add one
     line of recent news from `/last30days` for the ones you pick. It also finds the vehicles they really
-    drive (from roadside inspection records, their website, or what you pasted from FOCUS or Mastermind),
+    drive (from roadside inspection records or their own website),
     shows the proof, and lists the comparable Chevy next to each one. Emails only name vehicles with proof.
 11. Once or twice a month, say "run the fleet search". One command searches Google Maps for every kind of
     business that runs work vehicles, in every town within 20 miles of the dealership, looks up their

@@ -973,7 +973,8 @@ def safer_check(dot_number):
 #   1. FMCSA roadside inspections: every inspected unit lists its make and VIN (datasets fx4q-ay7w and
 #      wt8s-2hbx on data.transportation.gov); the VIN is decoded with NHTSA's free vPIC API.
 #   2. The business's own website naming a make and model (shown with the sentence it came from).
-#   3. What you pasted from FOCUS / Mastermind (current vehicles, trade-in).
+#   3. Retail customers only: what you pasted from FOCUS / Mastermind (current vehicle, trade-in).
+#      Fleet never uses FOCUS / Mastermind.
 # Nothing is guessed from the business type. Each vehicle is paired with a comparable Chevy from chevy_match.json.
 INSPECTIONS_URL = "https://data.transportation.gov/resource/fx4q-ay7w.json"
 UNITS_URL = "https://data.transportation.gov/resource/wt8s-2hbx.json"
@@ -1120,10 +1121,12 @@ def pasted_vehicles(prof, rules=None):
 
 
 def all_vehicles(prof):
-    """Every vehicle with proof: found online plus what you pasted, one entry per vehicle."""
+    """Every vehicle with proof, one entry per vehicle. Fleet uses only inspections and the website;
+    FOCUS / Mastermind notes count only for retail customers."""
     rules = chevy_rules()
     out, seen = [], set()
-    for v in (prof.get("vehicles") or []) + pasted_vehicles(prof, rules):
+    pasted = pasted_vehicles(prof, rules) if prof.get("segment") == "retail" else []
+    for v in (prof.get("vehicles") or []) + pasted:
         key = v.get("vin") or (v["source"], v["vehicle"].lower())
         if key not in seen:
             seen.add(key)

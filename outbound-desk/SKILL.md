@@ -143,10 +143,11 @@ python3 "${CLAUDE_SKILL_DIR}/desk.py" note --id <id> --source last30days --text 
     private life.
 
     **Vehicles: proof only, never a guess.** The same lookup finds the vehicles the business really runs,
-    from three places: (a) FMCSA roadside inspections for its DOT number (datasets `fx4q-ay7w` and
+    from two places for fleet: (a) FMCSA roadside inspections for its DOT number (datasets `fx4q-ay7w` and
     `wt8s-2hbx` on data.transportation.gov list each inspected unit's make and VIN; the VIN is decoded
-    with NHTSA's free vPIC API; trailers are left out), (b) its own website naming a make and model, and
-    (c) the current vehicles or trade-in pasted from FOCUS or Mastermind. Each one is paired with a
+    with NHTSA's free vPIC API; trailers are left out), (b) its own website naming a make and model.
+    Fleet never uses FOCUS or Mastermind; those are only for retail customers, where the pasted current
+    vehicle or trade-in shows in the same list. Each one is paired with a
     comparable Chevy from `chevy_match.json` (for example Ford Transit to Express Cargo, F-250 to
     Silverado 2500HD, Isuzu NPR to Low Cab Forward); a Chevy they already run says so. `desk.py show`
     prints them under "Vehicles we have proof of" with the proof, and Notion gets Vehicles found, Chevy

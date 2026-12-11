@@ -285,12 +285,8 @@ class Enrich(DeskTest):
         D.write_json(D.profile_path(self.p, "mike-green-acres"), prof)
         self.run_cmd("plan", "--id", "mike-green-acres", "--start", "2026-12-14")
         seq = D.read_json(os.path.join(self.p["sequences"], "mike-green-acres.json"))
-        # the pasted 2016 Ford F-350 is proof, so it leads; the DOT truck count is the fallback
-        self.assertIn("I noticed Green Acres Landscaping runs a Ford F-350.", seq["steps"][0]["body"])
-        prof["current_vehicles"] = None
-        D.write_json(D.profile_path(self.p, "mike-green-acres"), prof)
-        self.run_cmd("plan", "--id", "mike-green-acres", "--start", "2026-12-14", "--replace")
-        seq = D.read_json(os.path.join(self.p["sequences"], "mike-green-acres.json"))
+        # fleet never uses the pasted FOCUS / Mastermind vehicle (2016 Ford F-350) as proof
+        self.assertNotIn("F-350", seq["steps"][0]["body"])
         self.assertIn("I noticed Green Acres Landscaping runs 7 trucks under its DOT number", seq["steps"][0]["body"])
         pay = D.notion_payload(self.p)
         self.assertEqual(pay["active"][0]["DOT number"], "1234567")
