@@ -39,6 +39,10 @@ python3 "${CLAUDE_SKILL_DIR}/desk.py" list --archive
 python3 "${CLAUDE_SKILL_DIR}/desk.py" setup --sheet-id <google-sheet-id>
 python3 "${CLAUDE_SKILL_DIR}/desk.py" sheets
 python3 "${CLAUDE_SKILL_DIR}/desk.py" sheets --mark-synced > /dev/null
+python3 "${CLAUDE_SKILL_DIR}/desk.py" setup --notion page=<id> active=<id> archive=<id> dnc=<id> touches=<id>
+python3 "${CLAUDE_SKILL_DIR}/desk.py" notion
+python3 "${CLAUDE_SKILL_DIR}/desk.py" import --file results.csv --source "Google Maps scraper"
+python3 "${CLAUDE_SKILL_DIR}/desk.py" consent --id <id> --email-status safe
 ```
 
 ## Steps
@@ -68,7 +72,11 @@ python3 "${CLAUDE_SKILL_DIR}/desk.py" sheets --mark-synced > /dev/null
 5. **Plan.** `desk.py plan --id <id> --start <date>` builds the steps: email, call, useful email,
    LinkedIn note, text (only with consent), second call, last email, over 21 days, skipping any channel the
    profile has no contact for. Then make it truly about this customer: rewrite each draft using the notes
-   (their trade-in, their crews, their season, what they asked about) in under 90 words per email. Fill
+   (their trade-in, their crews, their season, what they asked about) in under 90 words per email. Write in the
+   user's voice (the `voice` block in `sequence.json`): open with something true you noticed ("I noticed
+   your lease is ending in a few months"), then ask permission instead of pushing ("Would it be
+   interesting if I sent you some options?"). One question per message, easy to say no to. Only say "I
+   noticed" about something that is in the profile or notes. Fill
    every `[fill: ...]`. Never quote a price, payment, rebate or incentive the sales manager hasn't given
    the user word for word (pass it as `--offer`). Records copied from FOCUS or Mastermind are the
    dealership's customer data: keep them in `closer/`, never paste them anywhere else. Never claim a tax benefit; say "your accountant can
@@ -99,11 +107,36 @@ python3 "${CLAUDE_SKILL_DIR}/desk.py" sheets --mark-synced > /dev/null
     No Sheets tool connected? Tell the user, and offer the manual way: in Google Sheets, File, Import,
     Upload `closer/outbound_active.csv` (and the archive), "Replace current sheet".
 
-## Works with the other skills
+11. **Sync to Notion.** The user's Notion has an **Outbound Desk** page with four databases: Active
+    Prospects, Touches, Past Prospects and Do Not Contact. Touches links to both prospect databases (each
+    prospect page shows its touches). If `desk.py notion` says no ids are saved, search Notion for the
+    "Outbound Desk" page, fetch it, and save its `collection://` ids with `setup --notion`. Then:
+    - Upsert every `active` row into Active Prospects by `Desk ID`, every `archive` row into Past
+      Prospects by `Desk ID` (match `Desk ID` and `Started`), and every `do_not_contact` row by email or phone.
+    - Upsert every `touches` row into Touches by `Touch key`. Set its `Active prospect` relation to the
+      Active page with the same `Desk ID`, or, when `archived` is true, its `Past prospect` relation to the
+      Past page instead (and clear `Active prospect`).
+    - **The move:** an Active Prospects page whose `Desk ID` is not in `active_ids` and is in the archive
+      has moved: once its Past Prospects page exists and its touches point there, delete the Active page.
+      Never delete a page that isn't in the archive; ask the user instead.
+    - The CSV files win. If the user edited something in Notion, tell them it gets overwritten and make the
+      change through `desk.py` instead.
 
-- `/prospector` finds fleet businesses; paste its row in here to start a sequence.
-- `/researcher` reads a prospect's website before you write step 1.
-- `/scheduler` turns "Thursday after 3" into a calendar invite; then archive as `appointment-set`.
+## Works with the user's other plugins
+
+Hand off by name when the plugin is installed; when it isn't, say what it would do and carry on.
+
+| When | Use | What it adds |
+| --- | --- | --- |
+| Finding businesses to start sequences with | `google-maps-scraper` (gosom) on the home computer, or `/prospector` | Its `results.csv` (or `closer/leads.csv`) goes straight in with `desk.py import`. Then plan the best ones one at a time. |
+| Before step 1 goes out | `check-if-email-exists` (Reacher) | Checks the address without sending mail. Record its `is_reachable` with `consent --email-status`; `invalid` drops the email steps, `risky` means ask first. It needs outbound port 25, which many home internet plans block. |
+| Writing or polishing a draft | `coldoutboundskills`: `campaign-copywriting`, `spam-word-checker` | First-line strategies (problem sniffing, whole-offer) for step 1, and a spam-word pass before the user's yes. Skip its bulk-sending tools (Smartlead and the rest): Outbound Desk is one-to-one. |
+| Before a call step or a booked appointment | Sales plugin (`knowledge-work-plugins`): `call-prep`, `account-research` | A one-page brief from the profile and notes, with discovery questions. `/researcher` does the same from the business's website. |
+| They push back ("price", "we buy Ford") | Sales plugin `handle-objection`, or `/sales-coach` | The answer to give, from the user's own wins. |
+| A hook for step 3 | `last30days` | What fleet owners in their trade are talking about this month, for one true, current line. |
+| They book | `/scheduler`, then archive as `appointment-set` | Calendar invite, no double-booking. |
+| Months later | `/win-back` with the archive's `recontact` dates | One honest try at the right time. |
+| Lists outside Claude | `mcp-google-sheets` (step 10) and Notion (step 11) | The same lists on the user's tablet. |
 
 ## Rules it enforces
 

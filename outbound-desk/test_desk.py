@@ -88,6 +88,8 @@ class Sequence(DeskTest):
         self.assertIn("1 Main St, Freehold, NJ 07728", first)  # postal address
         self.assertIn("stop", first)  # opt-out
         self.assertNotIn("LLC", seq["steps"][0]["subject"])
+        self.assertIn("I noticed you were looking at the 2027 Silverado", first)
+        self.assertIn("Would it be interesting if I sent you some options", first)
         self.assertEqual(seq["steps"][5]["due"], "2027-01-04")  # day 21
 
     def test_texts_only_with_consent(self):
@@ -163,9 +165,18 @@ class Retail(DeskTest):
         self.run_cmd("plan", "--id", "dana-ortiz", "--start", "2026-12-14")
         seq = D.read_json(os.path.join(self.p["sequences"], "dana-ortiz.json"))
         first = seq["steps"][0]
-        self.assertIn("lease is coming up on 03/14/2027", first["body"])
+        self.assertIn("I noticed your lease is ending in a few months", first["body"])
+        self.assertIn("Would it be interesting if I sent you a few options", first["body"])
         self.assertNotIn("linkedin", [s["channel"] for s in seq["steps"]])
         self.assertNotIn("$389", " ".join(s["body"] for s in seq["steps"]))  # never echoes their payment
+
+    def test_when_phrase(self):
+        start = D.datetime.date(2026, 12, 14)
+        self.assertEqual(D.when_phrase("03/14/2027", start), "in a few months")
+        self.assertEqual(D.when_phrase("2027-01-20", start), "next month")
+        self.assertEqual(D.when_phrase("2027-10-01", start), "in about 10 months")
+        self.assertIsNone(D.when_phrase("2029-01-01", start))
+        self.assertIsNone(D.when_phrase("sometime", start))
 
     def test_mastermind_style_labels(self):
         f, _ = D.parse_paste("Owner: Sam Lee\nEst Equity: $4,200\nLender: Ally\nBPS: 87\nTerm: 72")
@@ -193,6 +204,49 @@ class Sheets(DeskTest):
         self.assertEqual(len(pay["tabs"][0]["data"]), 2)
         self.assertEqual(set(pay["tabs"][0]["data"][1]), {""})  # the old row gets blanked
         self.assertEqual(pay["tabs"][1]["data"][1][-3], "not-interested")
+
+
+class Import(DeskTest):
+    def test_scraper_csv_becomes_profiles(self):
+        path = os.path.join(self.dir, "results.csv")
+        with open(path, "w") as fh:
+            fh.write("title,category,address,website,phone,emails,review_count,review_rating\n"
+                     "Shore Line Plumbing & Heating,Plumber,\"9 Bay Ave, Howell, NJ 07731\",shoreline.example,"
+                     "(732) 555-0111,office@shoreline.example,40,4.9\n"
+                     ",Plumber,,,,,,\n")
+        code, out = self.run_cmd("import", "--file", path, "--source", "Google Maps scraper")
+        self.assertIn("Imported 1 new", out)
+        prof = D.load_profile(self.p, "shore-line-plumbing-heating")
+        self.assertEqual(prof["segment"], "plumbing-hvac")
+        self.assertEqual(prof["city"], "Howell, NJ")
+        self.assertEqual(prof["email"], "office@shoreline.example")
+        self.run_cmd("consent", "--id", "shore-line-plumbing-heating", "--email-status", "invalid")
+        self.run_cmd("plan", "--id", "shore-line-plumbing-heating", "--start", "2026-12-14")
+        seq = D.read_json(os.path.join(self.p["sequences"], "shore-line-plumbing-heating.json"))
+        self.assertNotIn("email", [s["channel"] for s in seq["steps"]])
+
+
+class Notion(DeskTest):
+    def test_payload_moves_prospect_and_keeps_touches(self):
+        self.run_cmd("setup", "--notion", "active=a1", "archive=b2", "dnc=c3", "touches=d4", "page=e5")
+        self.add_all()
+        self.run_cmd("plan", "--id", "mike-green-acres", "--start", "2026-12-14")
+        self.run_cmd("done", "--id", "mike-green-acres", "--step", "1", "--approval", "yes", "--at", "2026-12-14T09:02")
+        pay = D.notion_payload(self.p)
+        self.assertEqual(pay["notion"]["touches"], "d4")
+        self.assertEqual(pay["active"][0]["Desk ID"], "mike-green-acres")
+        self.assertEqual(pay["active"][0]["date:Next due:start"], "2026-12-16")
+        self.assertEqual(pay["touches"][0]["props"]["Touch key"], "mike-green-acres#1")
+        self.assertFalse(pay["touches"][0]["archived"])
+        self.run_cmd("reply", "--id", "mike-green-acres", "--text", "Please remove me", "--at", "2026-12-15")
+        pay = D.notion_payload(self.p)
+        self.assertEqual(pay["active_ids"], [])
+        self.assertEqual(pay["archive"][0]["Outcome"], "opted-out")
+        self.assertEqual(pay["do_not_contact"][0]["Email"], "mike@greenacres-landscaping.example")
+        self.assertTrue(all(t["archived"] for t in pay["touches"]))
+        self.assertEqual(pay["touches"][-1]["props"]["Channel"], "reply in")
+        code, out = self.run_cmd("setup", "--notion", "bogus=1")
+        self.assertEqual(code, 1)
 
 
 if __name__ == "__main__":
