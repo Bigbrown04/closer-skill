@@ -44,6 +44,8 @@ python3 "${CLAUDE_SKILL_DIR}/desk.py" notion
 python3 "${CLAUDE_SKILL_DIR}/desk.py" table --file results.csv --name "Landscapers, Freehold, Dec 2026"
 python3 "${CLAUDE_SKILL_DIR}/desk.py" import --file results.csv --source "Google Maps scraper"
 python3 "${CLAUDE_SKILL_DIR}/desk.py" consent --id <id> --email-status safe
+python3 "${CLAUDE_SKILL_DIR}/desk.py" enrich --id <id>
+python3 "${CLAUDE_SKILL_DIR}/desk.py" note --id <id> --source last30days --text "<one true, recent line>"
 ```
 
 ## Steps
@@ -123,7 +125,22 @@ python3 "${CLAUDE_SKILL_DIR}/desk.py" consent --id <id> --email-status safe
     - The CSV files win. If the user edited something in Notion, tell them it gets overwritten and make the
       change through `desk.py` instead.
 
-12. **Lead lists into Notion, instead of Google Sheets.** Any plugin that hands you a list as a CSV (the
+12. **Enrich after every import (automatic).** `desk.py import` looks each new business up in the free
+    USDOT carrier data (the FMCSA Company Census File on data.transportation.gov, the dataset
+    `afeld/sodapy` reads) by name and New Jersey town. A match stores the DOT number, power units
+    (trucks and tractors), drivers and the date the carrier last updated its MCS-150, fills an empty
+    `fleet_size`, and lets step 1 open with "I noticed <company> runs 7 trucks under its DOT number"
+    (only for a `sure` match: same name words and same town). If `python-safer` is installed
+    (`pip install python-safer`), each DOT number is also confirmed on SAFER; SAFER is slow and often
+    down, so a failure is reported and the census numbers are kept. No match is normal: many small
+    fleets under 10,001 lbs don't need a DOT number. Optional: set `SOCRATA_APP_TOKEN` (free) for faster
+    lookups. Re-check with `enrich --id <id>` or `enrich --refresh`. Then, for the businesses the user
+    picks to plan, run `/last30days "<company> <town> NJ"` and, if it finds something recent and true
+    about the business itself (hiring, a new location, a new contract), save one line with
+    `desk.py note --source last30days`. It shows in Notion as Recent news. Nothing about anyone's
+    private life.
+
+13. **Lead lists into Notion, instead of Google Sheets.** Any plugin that hands you a list as a CSV (the
     Google Maps scraper's `results.csv`, `coldoutboundskills` list-builder's final CSV, `/prospector`'s
     `closer/leads.csv`) becomes its own new Notion database under the Outbound Desk page, the way a list
     would get its own Google Sheets tab. Ask the user what to call it, then run `desk.py table --file
@@ -139,15 +156,16 @@ Hand off by name when the plugin is installed; when it isn't, say what it would 
 
 | When | Use | What it adds |
 | --- | --- | --- |
-| Finding businesses to start sequences with | `google-maps-scraper` (gosom) on the home computer, or `/prospector` | Its `results.csv` (or `closer/leads.csv`) goes straight in with `desk.py import`. Then plan the best ones one at a time. |
+| Finding businesses to start sequences with | `google-maps-scraper` (gosom) on the home computer, or `/prospector` | Its `results.csv` (or `closer/leads.csv`) goes straight in with `desk.py import`, which looks each one up in USDOT data (step 12). Then plan the best ones one at a time. |
+| How many trucks they really run | USDOT data via `afeld/sodapy`'s dataset, plus `arthurtyukayev/python-safer` | Step 12: DOT number, power units, drivers, last update. |
 | Before step 1 goes out | `check-if-email-exists` (Reacher) | Checks the address without sending mail. Record its `is_reachable` with `consent --email-status`; `invalid` drops the email steps, `risky` means ask first. It needs outbound port 25, which many home internet plans block. |
 | Writing or polishing a draft | `coldoutboundskills`: `campaign-copywriting`, `spam-word-checker` | First-line strategies (problem sniffing, whole-offer) for step 1, and a spam-word pass before the user's yes. Skip its bulk-sending tools (Smartlead and the rest): Outbound Desk is one-to-one. |
 | Before a call step or a booked appointment | Sales plugin (`knowledge-work-plugins`): `call-prep`, `account-research` | A one-page brief from the profile and notes, with discovery questions. `/researcher` does the same from the business's website. |
 | They push back ("price", "we buy Ford") | Sales plugin `handle-objection`, or `/sales-coach` | The answer to give, from the user's own wins. |
-| A hook for step 3 | `last30days` | What fleet owners in their trade are talking about this month, for one true, current line. |
+| A hook for step 3 | `last30days` | Recent news on the business (step 12) or what owners in their trade are talking about this month, for one true, current line. |
 | They book | `/scheduler`, then archive as `appointment-set` | Calendar invite, no double-booking. |
 | Months later | `/win-back` with the archive's `recontact` dates | One honest try at the right time. |
-| Lists outside Claude | Notion (steps 11 and 12), or `mcp-google-sheets` (step 10) | The same lists on the user's tablet. `coldoutboundskills` list-builder: pick its CSV destination, not the Sheet, then step 12. |
+| Lists outside Claude | Notion (steps 11 and 13), or `mcp-google-sheets` (step 10) | The same lists on the user's tablet. `coldoutboundskills` list-builder: pick its CSV destination, not the Sheet, then step 13. |
 
 ## Rules it enforces
 

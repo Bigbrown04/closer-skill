@@ -6,6 +6,9 @@ a daily to-do list, and an archive of every past prospect. Standard library only
   add       turn pasted text (CRM lead page, LinkedIn, Google Maps, an email...) into a customer profile.
             Run it again with the same --id to merge more pastes into the same profile.
   import    turn a lead list CSV (Google Maps scraper results.csv, /prospector leads.csv) into profiles
+  enrich    look each business up in free USDOT carrier data (trucks, drivers, last update), confirm on
+            SAFER when python-safer is installed; runs on its own after every import
+  note      add a line to a profile (for example recent news from /last30days)
   consent   record a Do Not Call check, written consent to texts, or an email check result
   show      print one profile
   plan      build the tailored sequence and put the customer on the active list
@@ -46,6 +49,8 @@ import json
 import os
 import re
 import sys
+import urllib.parse
+import urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SEGMENTS = os.path.join(HERE, "segments.json")
@@ -402,8 +407,12 @@ def fill_fields(prof, seg, s, offer, start=None):
     known = [x for x in (prof.get("current_vehicles"), prof.get("fleet_size") and "%s vehicles" % prof["fleet_size"],
                          prof.get("interest")) if x]
     personal = None
+    fm = prof.get("fmcsa") or {}
     if prof.get("interest"):
         personal = "I noticed you were looking at the %s." % prof["interest"]
+    elif fm.get("match") == "sure" and (fm.get("power_units") or 0) >= 2:
+        personal = "I noticed %s runs %d trucks under its DOT number." % (
+            re.sub(r",?\s+(LLC|Inc\.?|Corp\.?)$", "", prof.get("company") or "", flags=re.I), fm["power_units"])
     elif known:
         personal = "[fill: one true 'I noticed...' line about %s, e.g. from: %s]" % (prof.get("company") or "them",
                                                                            "; ".join(known))
@@ -587,6 +596,7 @@ def cmd_import(p, a, segments):
     with open(a.file, newline="", encoding="utf-8-sig") as fh:
         rows = list(csv.DictReader(fh))
     made = merged = skipped = 0
+    touched = []
     for r in rows[:a.limit] if a.limit else rows:
         low = {k.strip().lower(): (v or "").strip() for k, v in r.items() if k}
         fields = {}
@@ -620,9 +630,145 @@ def cmd_import(p, a, segments):
         if on_dnc(p, prof):
             prof["status"] = "do-not-contact"
         write_json(profile_path(p, pid), prof)
+        touched.append(pid)
     print("Imported %d new profiles, merged %d into existing ones, skipped %d rows with no business name." % (
         made, merged, skipped))
+    if not a.no_enrich:
+        print("Looking each one up in USDOT carrier data (about a second each)...")
+        for pid in touched:
+            if not (load_profile(p, pid).get("fmcsa") or {}).get("checked"):
+                print("  " + enrich_profile(p, pid, use_safer=not a.no_safer))
     print("Next: desk.py show --id <id>, then plan the ones worth a sequence (no bulk plans: one at a time).")
+
+
+# ---------- enrichment: USDOT carrier data ----------
+# The FMCSA Company Census File on data.transportation.gov (the dataset afeld/sodapy reads), queried with
+# Socrata's plain HTTP API so nothing has to be installed. Column names differ between FMCSA exports, so
+# each value is read from the first column that exists.
+CENSUS_URL = "https://data.transportation.gov/resource/az4n-8mr2.json"
+CENSUS_COLS = {"dot": ("dot_number", "usdot_number", "usdot"), "name": ("legal_name",), "dba": ("dba_name",),
+               "city": ("phy_city", "physical_city", "city"), "state": ("phy_state", "physical_state", "state"),
+               "power_units": ("nbr_power_unit", "power_units", "tot_pwr", "power_unit_count"),
+               "drivers": ("driver_total", "total_drivers", "drivers"),
+               "updated": ("mcs150_date", "mcs_150_date", "mcs150_form_date")}
+NAME_NOISE = re.compile(r"\b(llc|l l c|inc|incorporated|corp|corporation|co|company|ltd|the|and|of)\b")
+
+
+def http_json(url, timeout=20):
+    headers = {"Accept": "application/json", "User-Agent": "outbound-desk"}
+    if os.environ.get("SOCRATA_APP_TOKEN"):
+        headers["X-App-Token"] = os.environ["SOCRATA_APP_TOKEN"]
+    with urllib.request.urlopen(urllib.request.Request(url, headers=headers), timeout=timeout) as resp:
+        return json.loads(resp.read().decode("utf-8"))
+
+
+def name_tokens(name):
+    text = re.sub(r"[^a-z0-9 ]+", " ", (name or "").lower().replace("&", " and "))
+    return set(NAME_NOISE.sub(" ", text).split())
+
+
+def _get(row, key):
+    for c in CENSUS_COLS[key]:
+        if row.get(c) not in (None, ""):
+            return row[c]
+    return None
+
+
+def census_lookup(company, city=None, state="NJ"):
+    """Best USDOT match for a business, or None. A match needs the same name words; the same town makes it sure."""
+    words = sorted(name_tokens(company), key=len, reverse=True)
+    if not words:
+        return None
+    key = words[0].upper().replace("'", "''")
+    where = "upper(legal_name) like '%%%s%%' AND phy_state='%s'" % (key, state)
+    url = CENSUS_URL + "?" + urllib.parse.urlencode({"$where": where, "$limit": 50})
+    best, best_score = None, 0.0
+    want, town = name_tokens(company), (city or "").split(",")[0].strip().lower()
+    for row in http_json(url):
+        for nm in (_get(row, "name"), _get(row, "dba")):
+            got = name_tokens(nm)
+            if not got:
+                continue
+            score = len(want & got) / len(want | got)
+            same_town = bool(town) and (_get(row, "city") or "").strip().lower() == town
+            score += 0.25 if same_town else 0
+            if score > best_score:
+                best, best_score = (row, nm, same_town, len(want & got) / len(want | got)), score
+    if best is None or best[3] < 0.6:
+        return None
+    row, nm, same_town, overlap = best
+    return {"dot_number": _get(row, "dot"), "name": nm, "city": _get(row, "city"),
+            "power_units": _num(_get(row, "power_units")), "drivers": _num(_get(row, "drivers")),
+            "last_update": (_get(row, "updated") or "")[:10] or None,
+            "match": "sure" if overlap == 1 and same_town else "likely"}
+
+
+def safer_check(dot_number):
+    """Confirm one DOT number on FMCSA SAFER with python-safer, if it is installed. Never raises."""
+    try:
+        from safer import CompanySnapshot
+    except Exception:
+        return None, "python-safer not installed (pip install python-safer), SAFER check skipped"
+    try:
+        snap = CompanySnapshot().get_by_usdot_number(int(dot_number))
+        return {"power_units": _num(getattr(snap, "power_units", None)), "drivers": _num(getattr(snap, "drivers", None)),
+                "status": getattr(snap, "operating_authority_status", None) or getattr(snap, "entity_type", None),
+                "mcs_150_form_date": str(getattr(snap, "mcs_150_form_date", "") or "")[:10] or None}, None
+    except Exception as e:  # SAFER is slow and often down, and its page layout changes
+        return None, "SAFER check failed (%s); census data kept" % type(e).__name__
+
+
+def enrich_profile(p, pid, use_safer=True, when=None):
+    prof = load_profile(p, pid)
+    company = prof.get("company")
+    if not company:
+        return "%s: no business name, nothing to look up" % pid
+    try:
+        hit = census_lookup(company, prof.get("city"))
+    except Exception as e:
+        return "%s: USDOT lookup failed (%s), try again later" % (pid, e.__class__.__name__)
+    when = when or datetime.date.today().isoformat()
+    if hit is None:
+        prof["fmcsa"] = {"match": "none", "checked": when}
+        write_json(profile_path(p, pid), prof)
+        return "%s: no USDOT registration found (many small fleets under 10,001 lbs don't need one)" % pid
+    hit["checked"] = when
+    msg = ""
+    if use_safer and hit["dot_number"]:
+        snap, why = safer_check(hit["dot_number"])
+        if snap:
+            hit["safer"] = snap
+            for k in ("power_units", "drivers"):
+                if snap.get(k) is not None:
+                    hit[k] = snap[k]
+        elif why:
+            msg = "; " + why
+    prof["fmcsa"] = hit
+    if hit["power_units"] and not prof.get("fleet_size"):
+        prof["fleet_size"] = str(hit["power_units"])
+    write_json(profile_path(p, pid), prof)
+    return "%s: USDOT %s (%s match), %s power units, %s drivers, last updated %s%s" % (
+        pid, hit["dot_number"], hit["match"], hit["power_units"], hit["drivers"], hit["last_update"] or "?", msg)
+
+
+def cmd_enrich(p, a):
+    ids = [a.id] if a.id else sorted(f[:-5] for f in os.listdir(p["profiles"]) if f.endswith(".json")) \
+        if os.path.isdir(p["profiles"]) else []
+    for pid in ids:
+        prof = load_profile(p, pid)
+        if not a.id and not a.refresh and prof.get("fmcsa"):
+            continue
+        print(enrich_profile(p, pid, use_safer=not a.no_safer))
+
+
+def cmd_note(p, a):
+    prof = load_profile(p, a.id)
+    when = a.at or datetime.date.today().isoformat()
+    prof["notes"].append({"source": a.source, "date": when, "text": a.text})
+    if a.source.lower().startswith("last30days"):
+        prof["recent_news"] = {"date": when, "text": a.text}
+    write_json(profile_path(p, a.id), prof)
+    print("Noted on %s." % a.id)
 
 
 def cmd_consent(p, a):
@@ -896,6 +1042,14 @@ def notion_payload(p):
                  "Total steps": _num(r["total_steps"]), "Email": r["email"] or None, "Phone": r["phone"] or None}
         _date(props, "Next due", r["next_due"])
         _date(props, "Started", r["started"])
+        prof = read_json(os.path.join(p["profiles"], r["id"] + ".json"), {}) or {}
+        fm = prof.get("fmcsa") or {}
+        if fm.get("dot_number"):
+            props.update({"DOT number": str(fm["dot_number"]), "Power units": fm.get("power_units"),
+                          "Drivers": fm.get("drivers"), "DOT match": fm.get("match")})
+            _date(props, "DOT last update", fm.get("last_update"))
+        if prof.get("recent_news"):
+            props["Recent news"] = prof["recent_news"]["text"][:1900]
         active.append(props)
     archive = []
     for r in read_csv(p["archive"]):
@@ -1013,9 +1167,20 @@ def main(argv=None):
     s.add_argument("--segment")
     s.add_argument("--at")
     s = sub.add_parser("import")
+    s.add_argument("--no-enrich", action="store_true", help="skip the USDOT lookup")
+    s.add_argument("--no-safer", action="store_true")
     s.add_argument("--file", required=True)
     s.add_argument("--source", default="lead list")
     s.add_argument("--limit", type=int)
+    s.add_argument("--at")
+    s = sub.add_parser("enrich")
+    s.add_argument("--id", help="one profile; leave out to look up every profile not checked yet")
+    s.add_argument("--refresh", action="store_true", help="look up again even if checked before")
+    s.add_argument("--no-safer", action="store_true")
+    s = sub.add_parser("note")
+    s.add_argument("--id", required=True)
+    s.add_argument("--source", required=True, help='e.g. "last30days"')
+    s.add_argument("--text", required=True)
     s.add_argument("--at")
     s = sub.add_parser("consent")
     s.add_argument("--id", required=True)
@@ -1070,7 +1235,8 @@ def main(argv=None):
     segments = read_json(SEGMENTS)
     try:
         {"setup": lambda: cmd_setup(p, a), "add": lambda: cmd_add(p, a, segments),
-         "consent": lambda: cmd_consent(p, a), "import": lambda: cmd_import(p, a, segments), "show": lambda: cmd_show(p, a),
+         "consent": lambda: cmd_consent(p, a), "import": lambda: cmd_import(p, a, segments),
+         "enrich": lambda: cmd_enrich(p, a), "note": lambda: cmd_note(p, a), "show": lambda: cmd_show(p, a),
          "plan": lambda: cmd_plan(p, a, segments), "due": lambda: cmd_due(p, a), "next": lambda: cmd_next(p, a),
          "done": lambda: cmd_done(p, a), "skip": lambda: cmd_skip(p, a), "reply": lambda: cmd_reply(p, a),
          "archive": lambda: cmd_archive(p, a), "list": lambda: cmd_list(p, a),
