@@ -92,15 +92,21 @@ accounts) and Claude in Chrome (the coach reads Google Meet's live captions).
     trucks (power units) and drivers they have registered, and when they last updated it. That shows in
     Notion, and step 1 can open with "I noticed you run 7 trucks under your DOT number." Claude can add one
     line of recent news from `/last30days` for the ones you pick. It also finds the vehicles they really
-    drive (from roadside inspection records, their website, or what you pasted from FOCUS or Mastermind),
+    drive (from roadside inspection records or their own website),
     shows the proof, and lists the comparable Chevy next to each one. Emails only name vehicles with proof.
-11. Once or twice a month, say "run the fleet search". One command searches Google Maps for every kind of
-    business that runs work vehicles, in every town within 20 miles of the dealership, looks up their
-    trucks, skips anyone you've already worked, and gives you a list sorted by category in Notion. Use
-    "part 1" and "part 2" to split the towns across two runs a month. It runs on your home computer.
+11. Say "run the fleet search, part 1" (then part 2, 3 and 4 on later weeks). It pulls every truck-owning
+    business in a quarter of the towns within 20 miles from free government USDOT data, then adds van-only
+    shops through Google's official Places API on its free tier (it stops itself before the free limit),
+    looks up their trucks and vehicles, skips anyone you've already worked, and gives you a list sorted by
+    category in Notion. No scraping, so nothing for Google to block. It runs on your home computer.
 12. Any lead list a plugin gives you as a CSV (the Maps scraper, coldoutboundskills' list builder) can become
     its own new table in Notion under Outbound Desk, the way it would get a new tab in Google Sheets. Say
     "put this list in Notion" and give it a name.
+13. Customer outbound (Bowtie Concierge): paste a service customer's FOCUS and Mastermind text with your
+    header line. Claude checks that Focus lists you as the salesperson (anyone else is a HOLD), picks one of
+    8 lanes, writes the text, email and call script, and adds them to Floor HQ's Sequences in Notion. Say
+    "touch 1 done by text" and the next touch is drafted and dated; say "they replied" and they move to
+    Warm Leads. No prices, payments or dollar figures, ever.
 
 ## How to use it
 

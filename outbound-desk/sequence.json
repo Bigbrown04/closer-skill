@@ -21,7 +21,7 @@
    "channel": "email",
    "purpose": "Give something useful",
    "subject": "Re: {company}'s {vehicle_word}",
-   "body": "Hi {first}, I noticed something that might be useful for {company}: {proof_hook}.\n\n{offer_line}Would it be worth it if I put one together for you to look at? If not, no worries at all.\n\n{signature}",
+   "body": "Hi {first}, I noticed something that might be useful for {company}: {proof_hook}.\n\nWould it be worth it if I put one together for you to look at? If not, no worries at all.\n\n{signature}",
    "needs": "email"
   },
   {
@@ -82,7 +82,7 @@
    "channel": "email",
    "purpose": "Something useful: an appraisal offer",
    "subject": "Re: Your {their_vehicle}",
-   "body": "Hi {first}, would it help if I did a quick appraisal on your {their_vehicle}? It takes about 15 minutes, and it fits easily into any service visit. {offer_line}If it's worth it, just reply with a day that works.\n\n{signature}",
+   "body": "Hi {first}, would it help if I did a quick appraisal on your {their_vehicle}? It takes about 15 minutes, and it fits easily into any service visit. If it's worth it, just reply with a day that works.\n\n{signature}",
    "needs": "email"
   },
   {

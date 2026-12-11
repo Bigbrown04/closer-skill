@@ -783,7 +783,157 @@ def cmd_fleet_start(p, a):
     return folder
 
 
+RESULT_COLS = ["input_id", "title", "category", "address", "phone", "emails", "website", "latitude", "longitude",
+               "status", "place_id", "review_count", "review_rating", "source"]
+PLACES_URL = "https://places.googleapis.com/v1/places:searchText"
+PLACES_FIELDS = ("places.id,places.displayName,places.formattedAddress,places.location,places.nationalPhoneNumber,"
+                 "places.websiteUri,places.primaryTypeDisplayName,places.businessStatus,places.rating,"
+                 "places.userRatingCount,nextPageToken")
+
+
+def http_post_json(url, body, headers, timeout=20):
+    h = dict({"Content-Type": "application/json", "User-Agent": "outbound-desk"}, **headers)
+    req = urllib.request.Request(url, data=json.dumps(body).encode("utf-8"), headers=h, method="POST")
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
+        return json.loads(resp.read().decode("utf-8"))
+
+
+def town_key(name):
+    return re.sub(r"\s+(township|borough|city|village)$", "", (name or "").strip(), flags=re.I).upper()
+
+
+def usdot_area_rows(cfg, towns, segments, min_units=None):
+    """Active NJ carriers whose physical city is a town in range, from the free FMCSA Company Census.
+    No Google involved. Category comes from the business name (other when it can't tell)."""
+    min_units = min_units if min_units is not None else (cfg.get("usdot") or {}).get("min_power_units", 2)
+    by_key = {town_key(t["name"]): t["name"] for t in towns}
+    keys = sorted(by_key)
+    rows, seen = [], set()
+    for i in range(0, len(keys), 20):
+        chunk = ",".join("'%s'" % k.replace("'", "''") for k in keys[i:i + 20])
+        url = CENSUS_URL + "?" + urllib.parse.urlencode(
+            {"$where": "phy_state='NJ' AND upper(phy_city) in(%s)" % chunk, "$limit": 5000})
+        for r in http_json(url):
+            if (r.get("status_code") or "A").upper() != "A" or r.get("dot_number") in seen:
+                continue
+            units = _num(_get(r, "power_units")) or 0
+            if units < min_units:
+                continue
+            seen.add(r.get("dot_number"))
+            name = (r.get("dba_name") or r.get("legal_name") or "").strip()
+            if not name:
+                continue
+            title = name.title() if name.isupper() else name
+            title = re.sub(r",?\s+(Llc|L\.L\.C\.|Inc\.?|Corp\.?|Co\.?|Ltd\.?)$", "", title, flags=re.I)
+            town = by_key.get((r.get("phy_city") or "").strip().upper(), (r.get("phy_city") or "").title())
+            seg = detect_segment({"company": title, "industry": "", "notes": []}, segments) or "other"
+            rows.append({"input_id": "%s|%s" % (seg, town), "title": title, "category": "USDOT carrier",
+                         "address": ", ".join(x for x in ((r.get("phy_street") or "").title(),
+                                                          (r.get("phy_city") or "").title(), "NJ",
+                                                          r.get("phy_zip") or "") if x),
+                         "phone": r.get("phone") or r.get("cell_phone") or "",
+                         "emails": (r.get("email_address") or "").lower(), "website": "", "latitude": "",
+                         "longitude": "", "status": "", "place_id": "usdot:%s" % r.get("dot_number"),
+                         "review_count": "", "review_rating": "", "source": "USDOT"})
+    return rows
+
+
+def places_usage(p, month, add=0):
+    path = os.path.join(p["base"], "places_usage.json")
+    data = read_json(path, {}) or {}
+    data[month] = data.get(month, 0) + add
+    if add:
+        write_json(path, data)
+    return data[month]
+
+
+def places_rows(p, cfg, towns, categories, key, month, cap=None):
+    """Google's official Places API: one search per category per town, stopping at the monthly cap."""
+    gp = cfg.get("google_places") or {}
+    cap = cap if cap is not None else gp.get("monthly_cap", 900)
+    pages = gp.get("pages_per_search", 1)
+    rows, stopped = [], False
+    for seg, query in cfg["places_queries"].items():
+        if categories and seg not in categories:
+            continue
+        for t in towns:
+            token = None
+            for _ in range(pages):
+                if places_usage(p, month) >= cap:
+                    stopped = True
+                    break
+                body = {"textQuery": "%s in %s, NJ" % (query, t["name"]), "pageSize": 20,
+                        "locationBias": {"circle": {"center": {"latitude": t["lat"], "longitude": t["lon"]},
+                                                    "radius": 8000.0}}}
+                if token:
+                    body["pageToken"] = token
+                res = http_post_json(PLACES_URL, body, {"X-Goog-Api-Key": key, "X-Goog-FieldMask": PLACES_FIELDS})
+                places_usage(p, month, 1)
+                for pl in res.get("places") or []:
+                    loc = pl.get("location") or {}
+                    rows.append({"input_id": "%s|%s" % (seg, t["name"]),
+                                 "title": (pl.get("displayName") or {}).get("text", ""),
+                                 "category": (pl.get("primaryTypeDisplayName") or {}).get("text", ""),
+                                 "address": pl.get("formattedAddress", ""), "phone": pl.get("nationalPhoneNumber", ""),
+                                 "emails": "", "website": pl.get("websiteUri", ""),
+                                 "latitude": loc.get("latitude", ""), "longitude": loc.get("longitude", ""),
+                                 "status": "Permanently closed" if pl.get("businessStatus") == "CLOSED_PERMANENTLY"
+                                 else "", "place_id": pl.get("id", ""), "review_count": pl.get("userRatingCount", ""),
+                                 "review_rating": pl.get("rating", ""), "source": "Google Places API"})
+                token = res.get("nextPageToken")
+                if not token:
+                    break
+            if stopped:
+                break
+        if stopped:
+            break
+    return rows, stopped
+
+
 def cmd_fleet_run(p, a, segments):
+    cfg = read_json(FLEET_SEARCH)
+    sources = [x.strip() for x in (a.source or "usdot,places").split(",") if x.strip()]
+    if "scraper" in sources:
+        return cmd_fleet_run_scraper(p, a, segments)
+    radius = a.radius or cfg["home"]["radius_miles"]
+    towns = search_towns(cfg, radius)
+    if a.part:
+        k, n = (int(x) for x in a.part.split("/"))
+        towns = towns[k - 1::n]
+    when = a.at or datetime.date.today().isoformat()
+    folder = os.path.join(p["base"], "fleet_search", when)
+    os.makedirs(folder, exist_ok=True)
+    rows = []
+    cats = len([c for c in cfg["places_queries"] if not a.categories or c in a.categories])
+    print("Fleet search: %d towns within %s miles of %s%s." % (len(towns), radius, cfg["home"]["name"],
+                                                             (", part " + a.part) if a.part else ""))
+    if a.dry_run:
+        print("Would check USDOT carriers in those towns, then make up to %d Google Places searches "
+              "(%d categories x %d towns; %d used so far this month)." % (
+                  cats * len(towns), cats, len(towns), places_usage(p, when[:7])))
+        return
+    if "usdot" in sources:
+        try:
+            got = usdot_area_rows(cfg, towns, segments)
+            print("USDOT carriers in those towns: %d" % len(got))
+            rows += got
+        except Exception as e:
+            print("USDOT list failed (%s); carrying on." % e.__class__.__name__)
+    if "places" in sources:
+        key = os.environ.get("GOOGLE_PLACES_API_KEY") or (read_json(p["settings"], {}) or {}).get("places_key")
+        if not key:
+            print("Google Places skipped: set GOOGLE_PLACES_API_KEY (free tier, see CONFIGURATION in SKILL.md).")
+        else:
+            got, stopped = places_rows(p, cfg, towns, a.categories, key, when[:7])
+            print("Google Places results: %d (%d searches used this month%s)" % (
+                len(got), places_usage(p, when[:7]), ", stopped at the monthly cap" if stopped else ""))
+            rows += got
+    write_csv(os.path.join(folder, "results.csv"), RESULT_COLS, rows)
+    a.folder = folder
+    cmd_fleet_finish(p, a, segments)
+
+
+def cmd_fleet_run_scraper(p, a, segments):
     folder = cmd_fleet_start(p, a)
     cmd = scraper_command(a.scraper or "google-maps-scraper", folder)
     if a.dry_run:
@@ -835,6 +985,11 @@ def cmd_fleet_finish(p, a, segments):
         except (KeyError, TypeError, ValueError):
             pass
         pid = slug(r["title"])[:60].strip("-")
+        same = "name:" + " ".join(sorted(name_tokens(r["title"])))
+        if same in seen:
+            why_out["duplicate"] += 1
+            continue
+        seen.add(same)
         if pid in busy:
             why_out["worked recently"] += 1
             continue
@@ -874,7 +1029,19 @@ def cmd_fleet_finish(p, a, segments):
                     "Vehicles found": found, "Chevy comparable": chevy, "Vehicle proof": proof,
                     "Google rating": r.get("review_rating") or "", "Reviews": r.get("review_count") or "",
                     "Desk ID": pid})
-    out.sort(key=lambda x: (x["Category"], -(x["Trucks"] or 0) if x["Trucks"] != "" else 1, x["Miles"] or 99))
+    # The weekly batch: only so many new businesses start a sequence each week (fleet_search.json
+    # "batch"), so the touches stay workable. Best first: proven vehicles, then most trucks, then a way
+    # to reach them, then closest. The rest wait for next week ("Later") instead of being lost.
+    take = a.take if getattr(a, "take", None) is not None else (cfg.get("batch") or {}).get("new_per_week", 20)
+
+    def rank(x):
+        trucks = x["Trucks"] if isinstance(x["Trucks"], (int, float)) else 0
+        return (0 if x["Vehicles found"] else 1, -trucks, 0 if x["Phone"] else 1, 0 if x["Email"] else 1,
+                x["Miles"] if isinstance(x["Miles"], (int, float)) else 99)
+    for i, row in enumerate(sorted(out, key=rank)):
+        row["Batch"] = "This week" if i < take else "Later"
+    cols.insert(0, "Batch")
+    out.sort(key=lambda x: (x["Batch"] != "This week", x["Category"], rank(x)))
     combined = os.path.join(folder, "fleet_search.csv")
     write_csv(combined, cols, out)
     counts = {}
@@ -887,6 +1054,11 @@ def cmd_fleet_finish(p, a, segments):
         print("  %-45s %4d businesses, %d with DOT-registered trucks, %d with vehicles we can prove" % (
             cat, n, trucks, seen))
     print("Saved %s" % combined)
+    now = [row for row in out if row["Batch"] == "This week"]
+    print("This week's batch: %d to start (the best %d by proof, trucks and contact info); %d marked Later."
+          % (len(now), take, len(out) - len(now)))
+    for row in now:
+        print("  %-40s %-28s %s" % (row["Business"], row["Category"], row["Desk ID"]))
     print('Next: desk.py table --file %s --name "Fleet search %s" (a Notion table with a board by category).'
           % (combined, when))
 
@@ -973,7 +1145,8 @@ def safer_check(dot_number):
 #   1. FMCSA roadside inspections: every inspected unit lists its make and VIN (datasets fx4q-ay7w and
 #      wt8s-2hbx on data.transportation.gov); the VIN is decoded with NHTSA's free vPIC API.
 #   2. The business's own website naming a make and model (shown with the sentence it came from).
-#   3. What you pasted from FOCUS / Mastermind (current vehicles, trade-in).
+#   3. Retail customers only: what you pasted from FOCUS / Mastermind (current vehicle, trade-in).
+#      Fleet never uses FOCUS / Mastermind.
 # Nothing is guessed from the business type. Each vehicle is paired with a comparable Chevy from chevy_match.json.
 INSPECTIONS_URL = "https://data.transportation.gov/resource/fx4q-ay7w.json"
 UNITS_URL = "https://data.transportation.gov/resource/wt8s-2hbx.json"
@@ -1120,10 +1293,12 @@ def pasted_vehicles(prof, rules=None):
 
 
 def all_vehicles(prof):
-    """Every vehicle with proof: found online plus what you pasted, one entry per vehicle."""
+    """Every vehicle with proof, one entry per vehicle. Fleet uses only inspections and the website;
+    FOCUS / Mastermind notes count only for retail customers."""
     rules = chevy_rules()
     out, seen = [], set()
-    for v in (prof.get("vehicles") or []) + pasted_vehicles(prof, rules):
+    pasted = pasted_vehicles(prof, rules) if prof.get("segment") == "retail" else []
+    for v in (prof.get("vehicles") or []) + pasted:
         key = v.get("vin") or (v["source"], v["vehicle"].lower())
         if key not in seen:
             seen.add(key)
@@ -1655,14 +1830,17 @@ def main(argv=None):
         f = fsub.add_parser(name)
         f.add_argument("--radius", type=float, help="miles from the dealership (default in fleet_search.json)")
         f.add_argument("--categories", nargs="+", help="only these segments, e.g. landscaping construction")
-        f.add_argument("--part", help="1/2 or 2/2: split the towns across two runs a month")
+        f.add_argument("--part", help="1/4, 2/4...: run a batch of the towns (smaller, steadier runs)")
         f.add_argument("--at")
         if name == "run":
-            f.add_argument("--scraper", help="path to the google-maps-scraper program")
+            f.add_argument("--source", help="usdot,places (default) or scraper (the old Google Maps scraper)")
+            f.add_argument("--scraper", help="path to the google-maps-scraper program (with --source scraper)")
             f.add_argument("--dry-run", action="store_true")
             f.add_argument("--no-enrich", action="store_true")
             f.add_argument("--no-safer", action="store_true")
+            f.add_argument("--take", type=int, help="how many to mark This week (default batch.new_per_week)")
     f = fsub.add_parser("finish")
+    f.add_argument("--take", type=int, help="how many to mark This week (default batch.new_per_week)")
     f.add_argument("--folder", required=True, help="the closer/fleet_search/<date> folder")
     f.add_argument("--radius", type=float)
     f.add_argument("--no-enrich", action="store_true")
