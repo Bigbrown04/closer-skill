@@ -1,34 +1,26 @@
 {
-  "no-booking": {
-    "subject": "Quick idea for {company}",
-    "body": "Hi {first},\n\nI noticed {short} doesn't have online booking yet. Most people book after hours, so that's new customers going to the place down the street.\n\nWe do {offer} for local businesses in 2 weeks. Worth a 15 minute call?\n\nThanks,\n{me}"
+  "trucks": {
+    "subject": "Your trucks at {company}",
+    "body": "Hi {first},\n\nI saw on your site that {short} runs its own trucks. I handle commercial and fleet accounts at a local Chevy dealer, so I help businesses like yours price {offer}.\n\nIf you have a truck or van coming due in the next year, could I send you a quick fleet quote to compare?\n\nThanks,\n{me}"
   },
-  "not-mobile": {
-    "subject": "Quick idea for {company}",
-    "body": "Hi {first},\n\nI pulled up the {company} site on my phone and it's hard to use there, and most local searches happen on a phone.\n\nWe do {offer} for local businesses in 2 weeks. Worth a 15 minute call?\n\nThanks,\n{me}"
+  "hiring": {
+    "subject": "Trucks for your new hires at {company}",
+    "body": "Hi {first},\n\nI noticed {short} is hiring. Congrats on the growth. More crew usually means another truck or van soon, and I'd like to be your first call when that happens.\n\nI handle fleet accounts at a local Chevy dealer: {offer}. Worth a 10 minute call this week?\n\nThanks,\n{me}"
   },
-  "slow": {
-    "subject": "Quick idea for {company}",
-    "body": "Hi {first},\n\nThe {company} site took a while to load for me, and people tend to leave a slow page before it finishes.\n\nWe do {offer} for local businesses in 2 weeks. Worth a 15 minute call?\n\nThanks,\n{me}"
+  "trade": {
+    "subject": "Work trucks for {company}",
+    "body": "Hi {first},\n\nI work with local trade businesses like {short} on their work trucks and vans. I handle fleet accounts at a local Chevy dealer, which means {offer}, even if you only run one or two vehicles.\n\nOpen to a quick call to see if I can beat what you're paying now?\n\nThanks,\n{me}"
   },
-  "no-ads": {
-    "subject": "Quick idea for {company}",
-    "body": "Hi {first},\n\nIt looks like {company} isn't running Google Ads, so the people searching for you right now see someone else first.\n\nWe do {offer} for local businesses. Worth a 15 minute call?\n\nThanks,\n{me}"
+  "crews": {
+    "subject": "Keeping your crews on the road",
+    "body": "Hi {first},\n\nI saw that {short} sends crews out every day. When a truck is down or a new crew starts, the vehicle is usually the slow part.\n\nI handle fleet accounts at a local Chevy dealer: {offer}. Can I send you current fleet pricing to keep on file?\n\nThanks,\n{me}"
   },
-  "no-ordering": {
-    "subject": "Quick idea for {company}",
-    "body": "Hi {first},\n\nI couldn't find a way to order from {company} online, and a lot of people only order that way now.\n\nWe do {offer} for local businesses in 2 weeks. Worth a 15 minute call?\n\nThanks,\n{me}"
-  },
-  "no-reviews": {
-    "subject": "Quick idea for {company}",
-    "body": "Hi {first},\n\nThe {company} site doesn't show any of your reviews, and they're usually the first thing a new customer looks for.\n\nWe do {offer} for local businesses in 2 weeks. Worth a 15 minute call?\n\nThanks,\n{me}"
-  },
-  "no-site": {
-    "subject": "Quick idea for {company}",
-    "body": "Hi {first},\n\nI went looking for the {company} website and couldn't load it, so people searching for you may be hitting a dead end.\n\nWe do {offer} for local businesses in 2 weeks. Worth a 15 minute call?\n\nThanks,\n{me}"
+  "service-area": {
+    "subject": "Work trucks for {company}",
+    "body": "Hi {first},\n\nI see {short} covers a lot of ground, which means a lot of miles on your vehicles. I handle fleet accounts at a local Chevy dealer close to your area: {offer}.\n\nWould a quick fleet quote be useful next time a truck or van comes up?\n\nThanks,\n{me}"
   },
   "generic": {
-    "subject": "Quick idea for {company}",
-    "body": "Hi {first},\n\nI had a quick idea for {company} I think would bring in more customers.\n\nWe do {offer} for local businesses. Worth a 15 minute call?\n\nThanks,\n{me}"
+    "subject": "Work trucks for {company}",
+    "body": "Hi {first},\n\nI handle commercial and fleet accounts at a local Chevy dealer: {offer}.\n\nIf {short} has a truck or van coming due, could I send you a quick quote to compare?\n\nThanks,\n{me}"
   }
 }

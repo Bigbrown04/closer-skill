@@ -10,10 +10,10 @@ L = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(L)
 EXAMPLE = os.path.join(HERE, "..", "pipeline", "pipeline.example.json")
 
-GOOD = ('<html><head><title>Good Dental</title><meta name="viewport" content="width=device-width"></head>'
-        '<body><a href="https://calendly.com/good">Book online</a><script>gtag("config","AW-123456789")</script>'
-        '<div>Reviews</div></body></html>')
-BARE = "<html><head><title>Harbor Lane Dental | Austin</title></head><body><p>Call us.</p></body></html>"
+FLEET = ('<html><head><title>Green Acres Landscaping | Freehold NJ</title></head><body>'
+         '<p>Family owned since 1998. Our crews and trucks serve all of Monmouth County.</p>'
+         '<p>Residential and commercial. Now hiring foremen!</p></body></html>')
+BARE = "<html><head><title>Freehold Tax &amp; Accounting</title></head><body><p>Call us.</p></body></html>"
 
 
 def example():
@@ -22,36 +22,39 @@ def example():
 
 
 class Audit(unittest.TestCase):
-    def test_a_site_with_everything_has_no_gaps(self):
-        gaps, title = L.analyze(GOOD, 1.2, "Dentist")
-        self.assertEqual(gaps, [])
-        self.assertEqual(title, "Good Dental")
+    def test_a_landscaper_with_trucks_and_crews(self):
+        sigs, title = L.analyze(FLEET, 1.2, "Landscaper")
+        keys = [g["key"] for g in sigs]
+        self.assertEqual(set(keys[:3]), {"trade", "trucks", "hiring"})
+        for k in ("crews", "service-area", "commercial", "established"):
+            self.assertIn(k, keys)
+        self.assertEqual(title, "Green Acres Landscaping | Freehold NJ")
 
-    def test_a_bare_dental_site(self):
-        gaps, title = L.analyze(BARE, 5.0, "Dentist")
-        keys = [g["key"] for g in gaps]
-        self.assertEqual(keys[:2], ["no-booking", "not-mobile"])
-        self.assertIn("slow", keys)
-        self.assertIn("Site loads in 5 s", [g["why"] for g in gaps])
-        self.assertNotIn("no-ordering", keys)  # a dentist does not need online ordering
+    def test_an_accountant_with_a_bare_site_has_no_signals(self):
+        sigs, title = L.analyze(BARE, 1.0, "Accountant")
+        self.assertEqual(sigs, [])
+        self.assertEqual(title, "Freehold Tax & Accounting")
 
-    def test_a_bakery_needs_ordering_not_booking(self):
-        keys = [g["key"] for g in L.analyze(BARE, 1.0, "Bakery")[0]]
-        self.assertIn("no-ordering", keys)
-        self.assertNotIn("no-booking", keys)
+    def test_no_site_still_counts_the_trade(self):
+        keys = [g["key"] for g in L.analyze(None, None, "Plumber")[0]]
+        self.assertEqual(keys, ["trade", "no-site"])
+
+    def test_script_text_is_ignored(self):
+        page = "<html><body><script>var trucks = 1;</script><p>Hello</p></body></html>"
+        self.assertEqual(L.analyze(page, 1.0, "")[0], [])
 
     def test_rank(self):
         rows = [{"name": "A", "website": "a"}, {"name": "B", "website": "b"}]
-        audits = [{"gaps": [{"key": "no-reviews", "score": 1, "why": "No reviews on site"}]},
-                  {"gaps": [{"key": "no-booking", "score": 3, "why": "No online booking"}]}]
+        audits = [{"gaps": [{"key": "established", "score": 1, "why": "Established business"}]},
+                  {"gaps": [{"key": "trucks", "score": 3, "why": "Site mentions trucks, vans or a fleet"}]}]
         ranked = L.rank(rows, audits)
         self.assertEqual([r["name"] for r in ranked], ["B", "A"])
-        self.assertEqual(ranked[0]["why"], "No online booking")
+        self.assertEqual(ranked[0]["why"], "Site mentions trucks, vans or a fleet")
 
     def test_the_example_csv_reads(self):
         rows = L.read_csv(os.path.join(HERE, "leads.example.csv"))
         self.assertEqual(len(rows), 8)
-        self.assertEqual(rows[0]["who"], "Dana Ortiz")
+        self.assertEqual(rows[0]["who"], "Mike Russo")
 
 
 class Outreach(unittest.TestCase):
@@ -70,10 +73,18 @@ class Outreach(unittest.TestCase):
 
     def test_draft_has_the_legal_footer_and_the_gap(self):
         d = L.draft(example(), L.load_openers(), "luis-redbud")
-        self.assertEqual(d["gap"], "slow")
+        self.assertEqual(d["gap"], "generic")  # the example deal has no fleet signal yet
         self.assertIn("100 Congress Ave", d["body"])
         self.assertIn('Reply "no thanks"', d["body"])
-        self.assertEqual(d["subject"], "Quick idea for Redbud Family Chiropractic")
+        self.assertEqual(d["subject"], "Work trucks for Redbud Family Chiropractic")
+
+    def test_each_signal_picks_its_own_opener(self):
+        data = example()
+        d = L.draft(data, L.load_openers(), "luis-redbud", gap="hiring")
+        self.assertEqual(d["gap"], "hiring")
+        self.assertIn("hiring", d["body"])
+        for key, t in L.load_openers().items():
+            self.assertLessEqual(len(t["body"].split()), 90, key)
 
     def test_no_address_no_email(self):
         data = example()
