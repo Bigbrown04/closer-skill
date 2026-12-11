@@ -38,13 +38,15 @@ class DeskTest(unittest.TestCase):
 
 class Paste(DeskTest):
     def test_labelled_crm_paste(self):
-        f, _ = D.parse_paste(open(os.path.join(EX, "crm-lead.txt")).read())
+        with open(os.path.join(EX, "crm-lead.txt")) as fh:
+            f, _ = D.parse_paste(fh.read())
         self.assertEqual(f["name"], "Mike Russo")
         self.assertEqual(f["email"], "mike@greenacres-landscaping.example")
         self.assertEqual(f["current_vehicles"], "2016 Ford F-350, 148k miles")
 
     def test_unlabelled_linkedin_paste(self):
-        f, _ = D.parse_paste(open(os.path.join(EX, "linkedin.txt")).read())
+        with open(os.path.join(EX, "linkedin.txt")) as fh:
+            f, _ = D.parse_paste(fh.read())
         self.assertEqual(f["title"], "Owner")
         self.assertEqual(f["company"], "Green Acres Landscaping")
         self.assertIn("linkedin.com/in/", f["linkedin"])
@@ -146,6 +148,27 @@ class Replies(DeskTest):
         self.run_cmd("archive", "--id", "mike-green-acres", "--outcome", "appointment-set", "--note", "Thu 3pm")
         self.assertEqual(D.read_csv(self.p["archive"])[0]["outcome"], "appointment-set")
         self.assertEqual(D.read_csv(self.p["active"]), [])
+
+
+class Sheets(DeskTest):
+    def test_payload_mirrors_csvs_and_clears_moved_rows(self):
+        self.run_cmd("setup", "--sheet-id", "abc123")
+        self.add_all()
+        self.run_cmd("plan", "--id", "mike-green-acres", "--start", "2026-12-14")
+        code, _ = self.run_cmd("sheets", "--mark-synced")
+        self.assertEqual(code, 0)
+        pay = D.sheets_payload(self.p)
+        self.assertEqual(pay["spreadsheet_id"], "abc123")
+        active = pay["tabs"][0]
+        self.assertEqual(active["sheet"], "Active")
+        self.assertEqual(active["data"][0], D.ACTIVE_COLS)
+        self.assertEqual(active["data"][1][0], "mike-green-acres")
+        D.sheets_payload(self.p, mark=True)
+        self.run_cmd("reply", "--id", "mike-green-acres", "--text", "Not interested")
+        pay = D.sheets_payload(self.p)
+        self.assertEqual(len(pay["tabs"][0]["data"]), 2)
+        self.assertEqual(set(pay["tabs"][0]["data"][1]), {""})  # the old row gets blanked
+        self.assertEqual(pay["tabs"][1]["data"][1][-3], "not-interested")
 
 
 if __name__ == "__main__":

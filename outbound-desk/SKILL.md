@@ -18,7 +18,8 @@ One place to work a prospect from first paste to final outcome. It drafts; it ne
 
 `${CLAUDE_SKILL_DIR}` below is this skill's folder (where this SKILL.md lives). Everything it saves
 lands in `closer/` in the project: `profiles/`, `sequences/`, `outbound_active.csv`,
-`outbound_archive.csv` and `do_not_contact.csv`. The two CSVs open in Excel or Google Sheets.
+`outbound_archive.csv` and `do_not_contact.csv`. The CSVs are the master copy, and step 10 mirrors
+them to a Google Sheet.
 
 ```bash
 python3 "${CLAUDE_SKILL_DIR}/desk.py" setup --name "Zack" --dealership "<dealership>" \
@@ -35,6 +36,9 @@ python3 "${CLAUDE_SKILL_DIR}/desk.py" done --id mike-green-acres --step 2 --resu
 python3 "${CLAUDE_SKILL_DIR}/desk.py" reply --id mike-green-acres --text "Call me Thursday after 3"
 python3 "${CLAUDE_SKILL_DIR}/desk.py" archive --id mike-green-acres --outcome appointment-set --note "Thu 3pm"
 python3 "${CLAUDE_SKILL_DIR}/desk.py" list --archive
+python3 "${CLAUDE_SKILL_DIR}/desk.py" setup --sheet-id <google-sheet-id>
+python3 "${CLAUDE_SKILL_DIR}/desk.py" sheets
+python3 "${CLAUDE_SKILL_DIR}/desk.py" sheets --mark-synced > /dev/null
 ```
 
 ## Steps
@@ -78,12 +82,21 @@ python3 "${CLAUDE_SKILL_DIR}/desk.py" list --archive
    `completed-no-reply`. The archive is the record of every past outbound prospect: never delete rows.
    `list --archive` shows it; a `recontact` date there is a good list for `/win-back` later.
 
+10. **Sync to Google Sheets.** The CSV files are the master copy; a Google Sheet mirrors them so the
+    user can see the lists on a tablet or phone. After any change (or when asked to "sync"), run
+    `desk.py sheets`. It prints the spreadsheet id and three tabs (`Active`, `Archive`, `Do Not Contact`),
+    each as rows starting at `A1`. Write each tab with a Google Sheets tool (the `mcp-google-sheets`
+    server's `update_cells`, creating a missing tab with `create_sheet`, or any Google Sheets connector
+    the user has), then run `desk.py sheets --mark-synced`. Never write customer data anywhere but the
+    sheet whose id is in the settings, and never edit the CSVs from the Sheet: the files win.
+    No Sheets tool connected? Tell the user, and offer the manual way: in Google Sheets, File, Import,
+    Upload `closer/outbound_active.csv` (and the archive), "Replace current sheet".
+
 ## Works with the other skills
 
 - `/prospector` finds fleet businesses; paste its row in here to start a sequence.
 - `/researcher` reads a prospect's website before you write step 1.
 - `/scheduler` turns "Thursday after 3" into a calendar invite; then archive as `appointment-set`.
-- The CSVs can go into Google Sheets: upload them, or later connect the `mcp-google-sheets` server.
 
 ## Rules it enforces
 

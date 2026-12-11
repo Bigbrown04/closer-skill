@@ -15,6 +15,8 @@ a daily to-do list, and an archive of every past prospect. Standard library only
   reply     log what they said: a "no" or "stop" ends the sequence and archives them
   archive   end the sequence now and move them to the archive with an outcome
   list      the active list, or --archive for past prospects
+  sheets    print the three lists as Google Sheets rows, ready for a Google Sheets tool to write
+            (the CSV files stay the master copy; the Sheet is a mirror you can open on any device)
 
     python3 desk.py setup --name "Zack" --dealership "Example Chevrolet" --address "1 Main St, Freehold, NJ 07728" \
         --phone "732-555-0100"
@@ -454,7 +456,7 @@ def archive(p, pid, outcome, when, note="", recontact=""):
 
 def cmd_setup(p, a):
     s = read_json(p["settings"], {}) or {}
-    for k in ("name", "dealership", "address", "phone", "offer"):
+    for k in ("name", "dealership", "address", "phone", "offer", "sheet_id"):
         v = getattr(a, k)
         if v is not None:
             s[k] = v
@@ -691,6 +693,36 @@ def cmd_list(p, a):
         print("%d active." % len(rows))
 
 
+SHEET_TABS = (("Active", "active", ACTIVE_COLS), ("Archive", "archive", ARCHIVE_COLS),
+              ("Do Not Contact", "dnc", DNC_COLS))
+
+
+def sheets_payload(p, mark=False):
+    """The CSVs as 2D arrays, one per tab, starting at A1. Each tab is padded with blank rows down to the
+    longest it was at the last sync, so rows that moved to the archive don't linger on the Active tab."""
+    s = read_json(p["settings"], {}) or {}
+    last = s.get("sheet_rows", {})
+    tabs = []
+    for tab, key, cols in SHEET_TABS:
+        rows = [cols] + [[r.get(c, "") for c in cols] for r in read_csv(p[key])]
+        height = len(rows)
+        rows += [[""] * len(cols) for _ in range(max(0, last.get(tab, 0) - height))]
+        tabs.append({"sheet": tab, "range": "A1", "data": rows})
+        last[tab] = height
+    if mark:
+        s["sheet_rows"] = last
+        write_json(p["settings"], s)
+    return {"spreadsheet_id": s.get("sheet_id"), "tabs": tabs}
+
+
+def cmd_sheets(p, a):
+    payload = sheets_payload(p, mark=a.mark_synced)
+    if not payload["spreadsheet_id"]:
+        print("No Google Sheet yet: create one, then desk.py setup --sheet-id <the long id in its URL>.",
+              file=sys.stderr)
+    print(json.dumps(payload, indent=1, ensure_ascii=False))
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--dir", default="closer", help="where the files live (default ./closer)")
@@ -698,6 +730,7 @@ def main(argv=None):
     s = sub.add_parser("setup")
     for k in ("name", "dealership", "address", "phone", "offer"):
         s.add_argument("--" + k)
+    s.add_argument("--sheet-id", help="the Google Sheet that mirrors your lists (the long id in its URL)")
     s = sub.add_parser("add")
     s.add_argument("--id")
     s.add_argument("--source", required=True, help='where you copied it from, e.g. "CRM lead", "LinkedIn"')
@@ -744,6 +777,8 @@ def main(argv=None):
     s.add_argument("--at")
     s = sub.add_parser("list")
     s.add_argument("--archive", action="store_true")
+    s = sub.add_parser("sheets")
+    s.add_argument("--mark-synced", action="store_true", help="run this after the Sheet was written")
     a = ap.parse_args(argv)
     p = paths(a.dir)
     segments = read_json(SEGMENTS)
@@ -752,7 +787,8 @@ def main(argv=None):
          "consent": lambda: cmd_consent(p, a), "show": lambda: cmd_show(p, a),
          "plan": lambda: cmd_plan(p, a, segments), "due": lambda: cmd_due(p, a), "next": lambda: cmd_next(p, a),
          "done": lambda: cmd_done(p, a), "skip": lambda: cmd_skip(p, a), "reply": lambda: cmd_reply(p, a),
-         "archive": lambda: cmd_archive(p, a), "list": lambda: cmd_list(p, a)}[a.cmd]()
+         "archive": lambda: cmd_archive(p, a), "list": lambda: cmd_list(p, a),
+         "sheets": lambda: cmd_sheets(p, a)}[a.cmd]()
     except DeskError as e:
         print(e, file=sys.stderr)
         return 1

@@ -77,7 +77,11 @@ accounts) and Claude in Chrome (the coach reads Google Meet's live captions).
 4. Each morning say "what's due". Claude shows one message at a time; nothing goes out until you say yes.
 5. When they answer, paste their reply. A no or a "stop" ends it for good; anything else hands it back to you.
 6. When the sequence ends, they move to `closer/outbound_archive.csv` with the outcome, your record of every
-   past outbound prospect. Open it in Excel or upload it to Google Sheets.
+   past outbound prospect.
+7. Say "sync to Sheets" and Claude copies the Active, Archive and Do Not Contact lists into your Google Sheet
+   (set it once with `/outbound-desk setup` and the Sheet's link). The CSV files stay the master copy. This
+   needs a Google Sheets tool connected to Claude, such as the free `mcp-google-sheets` server on your home
+   computer; without one, use File, Import in Google Sheets to upload the CSVs.
 
 ## How to use it
 
