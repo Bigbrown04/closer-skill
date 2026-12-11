@@ -1,0 +1,13 @@
+Customer: Dana Ortiz
+Cell Phone: (732) 555-0188
+Email: dana.ortiz@example.com
+Address: 42 Elm St, Howell, NJ 07731
+Current Vehicle: 2022 Chevrolet Equinox LT
+Mileage: 38,500
+Purchase Date: 03/14/2022
+Deal Type: Lease
+Lease End Date: 03/14/2027
+Payments Remaining: 3
+Payment: $389
+Salesperson: Zack
+Lead Type: Lease maturity

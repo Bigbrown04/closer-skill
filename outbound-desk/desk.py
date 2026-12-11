@@ -57,7 +57,10 @@ OUTCOMES = ("completed-no-reply", "not-interested", "opted-out", "appointment-se
 NEEDS_YES = ("email", "text", "linkedin")
 
 PROFILE_FIELDS = ("name", "title", "company", "industry", "email", "phone", "mobile", "website", "linkedin",
-                  "address", "city", "fleet_size", "current_vehicles", "interest", "timeline", "lead_source")
+                  "address", "city", "fleet_size", "current_vehicles", "interest", "timeline", "lead_source",
+                  # what a dealer CRM (Reynolds FOCUS) or a data-mining tool (Mastermind) shows on an owner
+                  "salesperson", "purchase_date", "mileage", "payment", "term", "payments_left", "maturity",
+                  "equity", "payoff", "lender", "deal_type", "score")
 
 # Label words seen on dealer CRM lead pages, credit apps, LinkedIn, Google Maps and email signatures.
 LABELS = {
@@ -82,7 +85,21 @@ LABELS = {
     "interest": ["vehicle of interest", "interest", "interested in", "looking for", "desired vehicle", "model",
                  "vehicle"],
     "timeline": ["timeline", "timeframe", "purchase timeframe", "buying timeframe", "when"],
-    "lead_source": ["lead source", "source", "referral", "referred by"],
+    "lead_source": ["lead source", "source", "referral", "referred by", "lead type", "up type", "campaign"],
+    # Reynolds FOCUS and Mastermind style labels (guesses until a real paste confirms them)
+    "salesperson": ["salesperson", "sales person", "sales rep", "assigned to", "assigned salesperson", "owner rep"],
+    "purchase_date": ["purchase date", "sold date", "date sold", "delivery date", "deal date"],
+    "mileage": ["mileage", "miles", "odometer", "current mileage", "est mileage", "estimated mileage"],
+    "payment": ["payment", "monthly payment", "current payment", "pmt"],
+    "term": ["term", "loan term", "lease term"],
+    "payments_left": ["payments remaining", "payments left", "remaining payments", "months remaining"],
+    "maturity": ["maturity", "maturity date", "lease end", "lease end date", "lease maturity", "contract end"],
+    "equity": ["equity", "est equity", "estimated equity", "equity position", "trade equity"],
+    "payoff": ["payoff", "est payoff", "estimated payoff", "payoff amount"],
+    "lender": ["lender", "bank", "finance source", "lienholder"],
+    "deal_type": ["deal type", "sale type", "finance type", "lease/finance", "purchase type"],
+    "score": ["score", "bps", "behavior score", "behavior prediction score", "in market score", "buy score",
+              "propensity"],
 }
 LABEL_TO_FIELD = {w: f for f, words in LABELS.items() for w in words}
 LABEL_RE = re.compile(r"^\s*([A-Za-z#][A-Za-z#\- /']{0,30}?)\s*[:|\t]\s*(.+?)\s*$")
@@ -246,7 +263,12 @@ def parse_paste(text):
     return fields, leftover
 
 
+RETAIL_FIELDS = ("payment", "maturity", "equity", "payoff", "payments_left", "purchase_date", "score")
+
+
 def detect_segment(prof, segments):
+    if not prof.get("company") and any(prof.get(k) for k in RETAIL_FIELDS) and "retail" in segments:
+        return "retail"
     hay = " ".join(str(prof.get(k) or "") for k in ("industry", "company", "title", "website", "interest"))
     hay += " " + " ".join(n["text"] for n in prof.get("notes", []))
     hay = hay.lower()
@@ -353,7 +375,17 @@ def fill_fields(prof, seg, s, offer):
         personal = "[fill: one true line about %s, e.g. what you saw: %s]" % (prof.get("company") or "them",
                                                                            "; ".join(known))
     company = re.sub(r",?\s+(LLC|L\.L\.C\.|Inc\.?|Corp\.?|Co\.|Ltd\.?)$", "", prof.get("company") or "", flags=re.I)
-    return {"first": first, "company": company or prof.get("name"), "segment_label": seg["label"],
+    retail = {k: prof.get(k) for k in ("current_vehicles", "mileage", "maturity", "payments_left", "equity")}
+    if prof.get("maturity"):
+        reason = "your lease is coming up on %s" % prof["maturity"]
+    elif prof.get("payments_left"):
+        reason = "you're down to about %s payments" % prof["payments_left"]
+    elif prof.get("equity"):
+        reason = "[fill: an honest line on their trade value; never quote the equity number unless it's confirmed]"
+    else:
+        reason = None
+    return {"retail_reason": reason, "retail_when": prof.get("maturity") or "the end of your loan", "their_vehicle": retail["current_vehicles"] or "your current vehicle",
+            "first": first, "company": company or prof.get("name"), "segment_label": seg["label"],
             "area": city.split(",")[0] if city else "Monmouth County", "angle": seg["angle"],
             "vehicles": seg["vehicles"], "hook": seg["hook"], "vehicle_word": word,
             "vehicle_word_singular": {"trucks": "truck", "vans": "van"}.get(word, "vehicle"),
@@ -386,7 +418,7 @@ def build_plan(prof, segments, template, s, start, offer=None):
     seg = segments.get(prof.get("segment") or "other", segments["other"])
     fields = fill_fields(prof, seg, s, offer)
     steps, n = [], 0
-    for t in template["steps"]:
+    for t in template[seg.get("sequence", "steps")]:
         if not has_need(prof, t["needs"]):
             continue
         n += 1
@@ -491,7 +523,9 @@ def cmd_add(p, a, segments):
         print("  CHECK %s: kept %r, %s says %r" % (c["field"], c["kept"], c["source"], c["other"]))
     if leftover:
         print("  %d line(s) saved as notes" % len(leftover))
-    gaps = [k for k in ("name", "company", "email", "phone") if not prof.get(k)]
+    gaps = [k for k in ("name", "company", "email", "phone") if not prof.get(k)
+            and not (k == "company" and prof["segment"] == "retail")
+            and not (k == "phone" and prof.get("mobile"))]
     if gaps:
         print("  still missing: " + ", ".join(gaps))
     if on_dnc(p, prof):

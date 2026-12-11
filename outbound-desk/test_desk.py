@@ -150,6 +150,30 @@ class Replies(DeskTest):
         self.assertEqual(D.read_csv(self.p["active"]), [])
 
 
+class Retail(DeskTest):
+    def test_focus_lease_paste_gets_the_retail_sequence(self):
+        code, out = self.run_cmd("add", "--id", "dana-ortiz", "--source", "FOCUS", "--paste-file",
+                                 os.path.join(EX, "focus-retail.txt"))
+        self.assertNotIn("company", out.split("still missing")[-1] if "still missing" in out else "")
+        prof = D.load_profile(self.p, "dana-ortiz")
+        self.assertEqual(prof["segment"], "retail")
+        self.assertEqual(prof["maturity"], "03/14/2027")
+        self.assertEqual(prof["payments_left"], "3")
+        self.assertEqual(prof["mobile"], "(732) 555-0188")
+        self.run_cmd("plan", "--id", "dana-ortiz", "--start", "2026-12-14")
+        seq = D.read_json(os.path.join(self.p["sequences"], "dana-ortiz.json"))
+        first = seq["steps"][0]
+        self.assertIn("lease is coming up on 03/14/2027", first["body"])
+        self.assertNotIn("linkedin", [s["channel"] for s in seq["steps"]])
+        self.assertNotIn("$389", " ".join(s["body"] for s in seq["steps"]))  # never echoes their payment
+
+    def test_mastermind_style_labels(self):
+        f, _ = D.parse_paste("Owner: Sam Lee\nEst Equity: $4,200\nLender: Ally\nBPS: 87\nTerm: 72")
+        self.assertEqual(f["equity"], "$4,200")
+        self.assertEqual(f["lender"], "Ally")
+        self.assertEqual(f["score"], "87")
+
+
 class Sheets(DeskTest):
     def test_payload_mirrors_csvs_and_clears_moved_rows(self):
         self.run_cmd("setup", "--sheet-id", "abc123")
