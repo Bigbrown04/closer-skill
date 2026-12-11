@@ -425,5 +425,22 @@
    "lat": 39.7529,
    "lon": -74.2229
   }
- ]
+ ],
+ "places_queries": {
+  "landscaping": "landscaping, lawn care or tree service company",
+  "plumbing-hvac": "plumbing, heating or HVAC contractor",
+  "electrical": "electrician or solar installer",
+  "construction": "general, roofing, paving or excavating contractor",
+  "cleaning-delivery": "commercial cleaning, moving, courier or pest control company",
+  "professional": "property management or home health care company"
+ },
+ "google_places": {
+  "monthly_cap": 900,
+  "pages_per_search": 1,
+  "_about": "Google's official Places API (New) Text Search. Searches that return phone and website bill as Text Search Enterprise, which has a monthly free allowance (about 1,000 a month as of Dec 2026; check https://developers.google.com/maps/billing-and-pricing/pricing). The desk counts its own calls per month in closer/places_usage.json and stops at monthly_cap. One search per category per town: 6 categories x 51 towns = 306 for the whole area."
+ },
+ "usdot": {
+  "min_power_units": 2,
+  "_about": "Free FMCSA Company Census list: active NJ carriers whose physical city is one of the towns in range and that have at least min_power_units trucks."
+ }
 }

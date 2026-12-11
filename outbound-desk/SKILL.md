@@ -169,21 +169,32 @@ python3 "${CLAUDE_SKILL_DIR}/desk.py" note --id <id> --source last30days --text 
     Google Sheet, choose its CSV output instead and bring it here. To start sequences from that list,
     `desk.py import` the same CSV and plan the best ones one at a time.
 
-14. **The fleet search, once or twice a month, in one go.** `desk.py fleet-search run` does it all:
-    it writes one Google Maps search per business type per town (`fleet_search.json`: every town within
-    20 miles of the dealership on Route 9 in Freehold, and the business types that run work vehicles,
-    grouped by category), runs the `google-maps-scraper` program, then keeps each business once, drops
-    closed ones, ones too far away, anyone on Do Not Contact and anyone worked in the last 180 days,
-    imports them, looks each one up in USDOT data, inspection records and its website for the vehicles it runs, and
-    writes `closer/fleet_search/<date>/fleet_search.csv` sorted by category (most trucks first), with
-    Vehicles found, Chevy comparable and Vehicle proof columns. Toms River, Edison and Hamilton sit just
-    past 20 miles; `--radius 21` takes them in. The full search is about 1,200 Google Maps searches, which
-    takes hours, so for twice a month use `--part 1/2` on the first run and `--part 2/2` on the second:
-    each covers half the towns. `--categories landscaping construction` narrows it. It runs on the
-    user's own computer (the scraper needs it); if the scraper stops early, `fleet-search finish
-    --folder <that folder>` picks up from its results. Afterwards: put `fleet_search.csv` in Notion as
-    its own database named "Fleet search <date>" (step 13), add a board view grouped by Category, and tell
-    the user the counts per category. The user picks who gets a sequence; never plan them in bulk.
+14. **The fleet search, in small batches, with no scraping.** `desk.py fleet-search run` does it all for
+    every town within 20 miles of the dealership on Route 9 in Freehold (`fleet_search.json`), in two
+    steps that Google can't block:
+    - **USDOT list first (free).** Every active NJ carrier in those towns with at least 2 trucks, from
+      the FMCSA Company Census (name, street, phone, email, DOT number). The category comes from the
+      business name (`other` when it can't tell).
+    - **Google's official Places API second**, to find the van-only shops that have no DOT number: one
+      search per category per town (6 x 51 = 306 for the whole area), returning name, address, phone,
+      website and map position. It needs the user's own `GOOGLE_PLACES_API_KEY` (Google Cloud console:
+      enable "Places API (New)", create a key restricted to it, and set a budget alert at $1). Searches
+      with phone and website bill as Text Search Enterprise, which has a monthly free allowance (about
+      1,000 as of Dec 2026); the desk counts its own calls in `closer/places_usage.json` and stops at
+      `monthly_cap` (900). No key: it runs on the USDOT list alone and says so.
+    Then it keeps each business once (same Google place or same name), drops closed ones, ones too far
+    away, anyone on Do Not Contact and anyone worked in the last 180 days, imports them, looks each one
+    up in USDOT data, inspection records and its website for the vehicles it runs, and writes
+    `closer/fleet_search/<date>/fleet_search.csv` sorted by category (most trucks first), with Vehicles
+    found, Chevy comparable and Vehicle proof columns. Run it in batches: `--part 1/4` through `--part
+    4/4`, one a week, each covers a quarter of the towns (about 80 Google searches). `--categories
+    landscaping construction` narrows it, `--dry-run` shows what it would use, and `--radius 21` takes
+    in Toms River, Edison and Hamilton. It runs on the user's own computer (this cloud workspace can't
+    reach the FMCSA site). The old Google Maps scraper is still there with `--source scraper`, but
+    thousands of automated Maps searches risk a block, so don't suggest it. Afterwards: put
+    `fleet_search.csv` in Notion as its own database named "Fleet search <date>" (step 13), add a board
+    view grouped by Category, and tell the user the counts per category. The user picks who gets a
+    sequence; never plan them in bulk.
 
 15. **Customer outbound (Bowtie Concierge), from FOCUS and Mastermind.** Service-drive customers who did
     not buy at the store. The user's Notion page **Floor HQ** is the record (search Notion for it): its
@@ -228,7 +239,7 @@ Hand off by name when the plugin is installed; when it isn't, say what it would 
 
 | When | Use | What it adds |
 | --- | --- | --- |
-| Finding businesses to start sequences with | `google-maps-scraper` (gosom) on the home computer, or `/prospector` | Its `results.csv` (or `closer/leads.csv`) goes straight in with `desk.py import`, which looks each one up in USDOT data (step 12). Then plan the best ones one at a time. |
+| Finding businesses to start sequences with | `fleet-search run` (USDOT list + Google Places API), or `/prospector` | Its `results.csv` (or `closer/leads.csv`) goes straight in with `desk.py import`, which looks each one up in USDOT data (step 12). Then plan the best ones one at a time. |
 | How many trucks they really run | USDOT data via `afeld/sodapy`'s dataset, plus `arthurtyukayev/python-safer` | Step 12: DOT number, power units, drivers, last update. |
 | Which vehicles they really drive | FMCSA inspection records plus NHTSA vPIC VIN decode (the API `davidpeckham/vpic-api` wraps) | Step 12: make, model and year with proof, and the comparable Chevy. |
 | Before step 1 goes out | `check-if-email-exists` (Reacher) | Checks the address without sending mail. Record its `is_reachable` with `consent --email-status`; `invalid` drops the email steps, `risky` means ask first. It needs outbound port 25, which many home internet plans block. |

@@ -454,7 +454,8 @@ class FleetSearch(DeskTest):
         self.assertIn("Kept 2", out)  # not worked yet, so still listed
 
     def test_run_dry_run_prints_scraper_command(self):
-        code, out = self.run_cmd("fleet-search", "run", "--dry-run", "--part", "1/2", "--scraper", "./google-maps-scraper",
+        code, out = self.run_cmd("fleet-search", "run", "--source", "scraper", "--dry-run", "--part", "1/2",
+                                 "--scraper", "./google-maps-scraper",
                                  "--at", "2026-12-15")
         self.assertEqual(code, 0, out)
         self.assertIn("-input", out)
@@ -482,6 +483,46 @@ class Notion(DeskTest):
         self.assertEqual(pay["touches"][-1]["props"]["Channel"], "reply in")
         code, out = self.run_cmd("setup", "--notion", "bogus=1")
         self.assertEqual(code, 1)
+
+
+class FleetNoScraper(DeskTest):
+    def test_usdot_and_places_feed_one_list_and_respect_the_cap(self):
+        self.CENSUS = [{"dot_number": "111", "legal_name": "GREEN ACRES LANDSCAPING LLC", "phy_city": "HOWELL",
+                        "phy_state": "NJ", "phy_street": "5 MAIN ST", "phy_zip": "07731", "power_units": "7",
+                        "total_drivers": "9", "status_code": "A", "phone": "7325550101"},
+                       {"dot_number": "222", "legal_name": "TINY ONE TRUCK CO", "phy_city": "HOWELL", "phy_state": "NJ",
+                        "power_units": "1", "status_code": "A"},
+                       {"dot_number": "333", "legal_name": "OLD HAULERS INC", "phy_city": "HOWELL", "phy_state": "NJ",
+                        "power_units": "5", "status_code": "I"}]
+        calls = []
+
+        def post(url, body, headers, timeout=20):
+            calls.append(body["textQuery"])
+            self.assertEqual(headers["X-Goog-Api-Key"], "dummy-key")
+            return {"places": [{"id": "g1", "displayName": {"text": "Shore Line Plumbing"},
+                                "formattedAddress": "9 Bay Ave, Howell, NJ 07731", "location": {"latitude": 40.17,
+                                                                                               "longitude": -74.19},
+                                "nationalPhoneNumber": "(732) 555-0111", "websiteUri": "https://shoreline.example"},
+                               {"id": "g2", "displayName": {"text": "Green Acres Landscaping"},
+                                "formattedAddress": "5 Main St, Howell, NJ 07731",
+                                "location": {"latitude": 40.17, "longitude": -74.19}}]}
+        old = D.http_post_json
+        D.http_post_json = post
+        os.environ["GOOGLE_PLACES_API_KEY"] = "dummy-key"
+        try:
+            D.write_json(os.path.join(self.dir, "places_usage.json"), {"2026-12": 895})
+            code, out = self.run_cmd("fleet-search", "run", "--categories", "plumbing-hvac", "--no-safer",
+                                     "--at", "2026-12-15")
+        finally:
+            D.http_post_json = old
+            del os.environ["GOOGLE_PLACES_API_KEY"]
+        self.assertEqual(code, 0, out)
+        self.assertIn("USDOT carriers in those towns: 1", out)
+        self.assertEqual(len(calls), 5)  # stopped at the 900 monthly cap
+        self.assertIn("stopped at the monthly cap", out)
+        listing = D.read_csv(os.path.join(self.dir, "fleet_search", "2026-12-15", "fleet_search.csv"))
+        names = sorted(r["Business"] for r in listing)
+        self.assertEqual(names, ["Green Acres Landscaping", "Shore Line Plumbing"])  # one row per business
 
 
 if __name__ == "__main__":
