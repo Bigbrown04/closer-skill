@@ -38,13 +38,11 @@ class Build(unittest.TestCase):
         self.assertEqual(n["Est. equity ($)"], 24890)
         self.assertIn("28,900 mi", n["Current vehicle"])
 
-    def test_not_zack_is_hold(self):
-        out = C.cmd_build(cust(focus={"salesperson": "Mike R"}), TODAY)
-        self.assertEqual(out["status"], "HOLD")
-        self.assertIn("Mike R", out["why"])
-        self.assertNotIn("scripts", out)
-        out = C.cmd_build(cust(focus={"salesperson": ""}), TODAY)
-        self.assertEqual(out["status"], "HOLD")
+    def test_other_or_no_salesperson_is_still_worked(self):
+        for rep in ("Mike R", ""):
+            out = C.cmd_build(cust(focus={"salesperson": rep}), TODAY)
+            self.assertEqual((out["status"], out["lane"]), ("OK", "1"))
+            self.assertIn("scripts", out)
 
     def test_mastermind_only_assumes_zack(self):
         d = cust()

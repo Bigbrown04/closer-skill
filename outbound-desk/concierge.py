@@ -38,7 +38,6 @@ BANNED = re.compile(r"\$|\bprices?\b|\bpricing\b|\bpayments?\b|\bmonthly\b|\bper
                     r"due at signing|act now|limited time|last chance|don't miss out|\bhurry\b|\bguaranteed\b|"
                     r"best deal|lowest|\u2014|just checking in|just following up", re.I)
 CHANNEL_NAME = {"text": "Text", "email": "Email", "call": "Phone/Voicemail"}
-REP_NAMES = ("zack", "zachary")
 
 
 class ConciergeError(Exception):
@@ -93,23 +92,12 @@ def months_between(a, b):
     return (b.year - a.year) * 12 + (b.month - a.month) + (0 if b.day >= a.day else -1)
 
 
-def is_zack(name):
-    low = (name or "").lower()
-    return any(re.search(r"\b%s\b" % n, low) for n in REP_NAMES)
-
-
 # ---------- reconcile FOCUS and Mastermind ----------
 def reconcile(data, today):
     f, m, h = data.get("focus") or {}, data.get("mastermind") or {}, data.get("header") or {}
     flags = []
     has_focus = any(v not in (None, "") and str(v).strip().upper() != "NOT VISIBLE" for v in f.values())
-    rep = f.get("salesperson")
-    if has_focus and not rep:
-        hold = "Focus shows no assigned salesperson. Check who owns this customer before anything is drafted."
-    elif has_focus and not is_zack(rep):
-        hold = "Focus has this customer assigned to %s, not you. Don't work them." % rep
-    else:
-        hold = None
+    hold = None  # any customer the user enters is theirs to sell (the Focus rep has usually left)
     eqs = [x for x in (num(f.get("equity")), num(m.get("equity"))) if x is not None]
     if not eqs and num(m.get("trade_value")) is not None and num(m.get("payoff")) is not None:
         eqs = [num(m["trade_value"]) - num(m["payoff"])]
