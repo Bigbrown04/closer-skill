@@ -541,7 +541,10 @@ def build_plan(prof, segments, template, s, start, offer=None, which=None):
     seg = segments.get(prof.get("segment") or "other", segments["other"])
     fields = fill_fields(prof, seg, s, offer, start)
     steps, n = [], 0
-    for t in template[which or seg.get("sequence", "steps")]:
+    key = which or seg.get("sequence", "steps")
+    if key == "steps" and prof.get("segment") != "retail" and "steps_a" in template and fleet_tier(prof)[0] == "A":
+        key = "steps_a"  # A tier: may already have a GM fleet account, so the angle is being their contact on it
+    for t in template[key]:
         if not has_need(prof, t["needs"]):
             continue
         n += 1

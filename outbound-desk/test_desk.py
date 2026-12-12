@@ -639,6 +639,22 @@ class TiersAndRefollow(DeskTest):
         order = [(r["Category rank"], r["Tier"], r["Miles"]) for r in sorted(rows, key=lambda r: r["Pull order"])]
         self.assertEqual(order, [(1, "A", 2), (1, "A", 9), (1, "Van", 1), (2, "A", 1), (3, "A", 1)])
 
+    def test_a_tier_gets_the_fleet_account_version(self):
+        for pid, units in (("big-paving", 8), ("small-paving", 2)):
+            prof = D.new_profile(pid)
+            prof.update(name="Sam Ortiz", company="%s Co" % pid, segment="construction", email="sam@%s.example" % pid,
+                        fmcsa={"match": "sure", "power_units": units})
+            D.write_json(D.profile_path(self.p, pid), prof)
+            self.run_cmd("plan", "--id", pid, "--start", "2026-12-14")
+        big = D.read_json(os.path.join(self.p["sequences"], "big-paving.json"))["steps"][0]["body"]
+        small = D.read_json(os.path.join(self.p["sequences"], "small-paving.json"))["steps"][0]["body"]
+        self.assertIn("GM Fleet Account Number", big)
+        self.assertIn("I noticed big-paving Co runs 8 trucks", big)
+        self.assertNotIn("Fleet Account Number", small)
+        self.assertIn("smaller fleets", small)
+        for body in (big, small):
+            self.assertNotRegex(body, r"\$|\bprice|\bpricing|discount|rebate|\u2014")
+
     def test_stop_ends_the_three_month_track(self):
         self.finish()
         D.add_dnc(self.p, D.load_profile(self.p, "mike-green-acres"), "stop", "2027-02-01")
