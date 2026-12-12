@@ -78,7 +78,13 @@ python3 "${CLAUDE_SKILL_DIR}/desk.py" note --id <id> --source last30days --text 
    where with `consent --sms "<where and when>"`. Never guess consent.
 5. **Plan.** `desk.py plan --id <id> --start <date>` builds the steps: email, call, useful email,
    LinkedIn note, text (only with consent), second call, last email, over 21 days, skipping any channel the
-   profile has no contact for. Then make it truly about this customer: rewrite each draft using the notes
+   profile has no contact for. Fleet prospects get the version for their size tier: **A** (5+ vehicles
+   or growing) gets `steps_a`, which assumes they may already have a GM Fleet Account Number (GM's own
+   bar: 5+ new vehicles bought or leased in 12 months, 5+ medium-duty trucks, or 15+ owned) and offers
+   to be their contact on it, since a FAN belongs to the business, not the dealer; never say they have
+   one. **B, C and Van** get `steps`, which assumes they don't yet and leads with GM's programs for
+   business owners with smaller fleets and one person at the store who handles business owners. Then
+   make it truly about this customer: rewrite each draft using the notes
    (their trade-in, their crews, their season, what they asked about) in under 90 words per email. Write in the
    user's voice (the `voice` block in `sequence.json`): open with something true you noticed ("I noticed
    your lease is ending in a few months"), then ask permission instead of pushing ("Would it be

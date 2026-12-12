@@ -1,19 +1,19 @@
 {
- "_about": "The default 21-day sequence. day = days after the start (weekends move to Monday). Placeholders in {braces} are filled from the customer profile, segments.json and your settings; anything missing becomes [fill: ...] for you or Claude to complete. 'needs' skips a step when the profile does not have it. Text steps are skipped unless the customer gave written consent to texts (TCPA). 'retail_steps' is the sequence for one-person retail owners (a FOCUS or Mastermind record with no business): it never promises a payment, and it never quotes equity or payoff numbers. 'refollow_steps' is the short 3-touch round for fleet prospects who never replied: it starts 3 months after their last sequence ended (desk.py plan --refollow) and repeats every 3 months until they reply or say stop.",
+ "_about": "The default 21-day sequence. day = days after the start (weekends move to Monday). Placeholders in {braces} are filled from the customer profile, segments.json and your settings; anything missing becomes [fill: ...] for you or Claude to complete. 'needs' skips a step when the profile does not have it. Text steps are skipped unless the customer gave written consent to texts (TCPA). 'retail_steps' is the sequence for one-person retail owners (a FOCUS or Mastermind record with no business): it never promises a payment, and it never quotes equity or payoff numbers. 'refollow_steps' is the short 3-touch round for fleet prospects who never replied: it starts 3 months after their last sequence ended (desk.py plan --refollow) and repeats every 3 months until they reply or say stop. Fleet prospects get one of two versions by size tier: 'steps_a' for A tier (5+ vehicles or growing), which assumes they may already have a GM Fleet Account Number and offers to be their contact on it; 'steps' for B, C and Van, which assumes they don't yet and leads with GM's programs for business owners with smaller fleets.",
  "steps": [
   {
    "day": 0,
    "channel": "email",
    "purpose": "Opening: one true, specific reason you are writing",
    "subject": "{company}'s {vehicle_word}",
-   "body": "Hi {first},\n\n{personal_line} I handle commercial and fleet accounts at {my_company}, and a lot of {segment_label} owners around {area} tell me {angle}.\n\nWould it be interesting if I sent you some options {options_on}? I'll keep it to one page.\n\n{signature}",
+   "body": "Hi {first},\n\n{personal_line} I handle commercial and fleet accounts at {my_company}, and a lot of {segment_label} owners around {area} tell me {angle}. GM has programs built for business owners with smaller fleets, so you don't need a big fleet to get set up as a business customer.\n\nWould it be interesting if I sent you some options {options_on}? I'll keep it to one page.\n\n{signature}",
    "needs": "email"
   },
   {
    "day": 2,
    "channel": "call",
    "purpose": "Call the business line (manual dial only)",
-   "body": "Opener: \"Hi {first}, it's {me} from {my_company}. I sent you a note about {company}'s {vehicle_word}. Do you have 30 seconds, or is there a better time?\"\nAsk: How many vehicles do you run? {ask_vehicles} Anything coming due?\nThen: \"Would it make sense if I sent over a couple of options?\"\nVoicemail (under 20 seconds): \"{first}, {me} at {my_company}, {my_phone}. Following up on my note about your {vehicle_word}. No rush, I'll send one more idea by email.\"",
+   "body": "Opener: \"Hi {first}, it's {me} from {my_company}. I sent you a note about {company}'s {vehicle_word}. Do you have 30 seconds, or is there a better time?\"\nAsk: How many vehicles do you run? {ask_vehicles} Have you ever bought one under the business name? Anything coming due?\nThen: \"Would it make sense if I sent over a couple of options?\"\nVoicemail (under 20 seconds): \"{first}, {me} at {my_company}, {my_phone}. Following up on my note about your {vehicle_word}. No rush, I'll send one more idea by email.\"",
    "needs": "phone"
   },
   {
@@ -42,7 +42,7 @@
    "day": 14,
    "channel": "call",
    "purpose": "Second call: ask about timing",
-   "body": "Opener: \"Hi {first}, {me} from {my_company} again. I won't keep you. Is anything in the fleet coming due this year? Would it be interesting if I sent options when it gets closer?\"\nIf they name a month, write it down: it becomes your re-contact date in the archive.",
+   "body": "Opener: \"Hi {first}, {me} from {my_company} again. I won't keep you. Is anything in the fleet coming due this year? When you add a vehicle, would it help to have one person at the store who handles business owners start to finish?\"\nIf they name a month, write it down: it becomes your re-contact date in the archive.",
    "needs": "phone"
   },
   {
@@ -51,6 +51,60 @@
    "purpose": "Last note, and it says so",
    "subject": "Re: {company}'s {vehicle_word}",
    "body": "Hi {first}, I don't want to crowd your inbox, so this is my last note for now. If it would ever be interesting to see options for {company}, just reply here and I'll put them together that same day.\n\n{signature}",
+   "needs": "email"
+  }
+ ],
+ "steps_a": [
+  {
+   "day": 0,
+   "channel": "email",
+   "purpose": "Opening (A tier): they may already have a GM fleet account",
+   "subject": "{company}'s {vehicle_word}",
+   "body": "Hi {first},\n\n{personal_line} I handle commercial and fleet accounts at {my_company}. Businesses with a fleet your size often already have a GM Fleet Account Number from an earlier purchase or another dealer. It belongs to {company}, not to the dealer, so it works with us too.\n\nWould it be interesting if I checked whether {company} has one, and sent you some options {options_on}?\n\n{signature}",
+   "needs": "email"
+  },
+  {
+   "day": 2,
+   "channel": "call",
+   "purpose": "Call (A tier): who handles the fleet today",
+   "body": "Opener: \"Hi {first}, it's {me} from {my_company}. I sent a note about {company}'s fleet. Do you have 30 seconds, or is there a better time?\"\nAsk: Who handles your vehicles now? Do you already have a GM Fleet Account Number? {ask_vehicles} Anything coming due this year?\nThen: \"Would it make sense if I put together options for the next one, side by side with what you get now?\"\nVoicemail (under 20 seconds): \"{first}, {me} at {my_company}, {my_phone}. I work with fleets your size and wanted to check one thing about your GM fleet account. I'll send a short note.\"",
+   "needs": "phone"
+  },
+  {
+   "day": 4,
+   "channel": "email",
+   "purpose": "Give something useful (A tier)",
+   "subject": "Re: {company}'s {vehicle_word}",
+   "body": "Hi {first}, I noticed something that might be useful for {company}: {proof_hook}.\n\nIf you already work with a fleet rep, I'm glad to be a second set of eyes on the next order. Would it be worth it if I put one together for you to look at?\n\n{signature}",
+   "needs": "email"
+  },
+  {
+   "day": 7,
+   "channel": "linkedin",
+   "purpose": "LinkedIn connection note (300 characters max)",
+   "body": "Hi {first}, I handle commercial and fleet accounts at {my_company} and work with {segment_label} fleets around {area}. Would be glad to connect.",
+   "needs": "linkedin"
+  },
+  {
+   "day": 10,
+   "channel": "text",
+   "purpose": "Short text, ONLY with written consent on file",
+   "body": "Hi {first}, {me} from {my_company}. Would it be interesting if I checked {company}'s GM fleet account before your next {vehicle_word_singular}? Reply STOP to opt out.",
+   "needs": "sms_consent"
+  },
+  {
+   "day": 14,
+   "channel": "call",
+   "purpose": "Second call (A tier): timing and how they order",
+   "body": "Opener: \"Hi {first}, {me} from {my_company} again. I won't keep you. Is anything in the fleet coming due this year? When you order, do you stick with one dealer or compare?\"\nThen: \"Would it be interesting if I sent options when it gets closer, so you have a second look?\"\nIf they name a month, write it down: it becomes your re-contact date in the archive.",
+   "needs": "phone"
+  },
+  {
+   "day": 21,
+   "channel": "email",
+   "purpose": "Last note, and it says so",
+   "subject": "Re: {company}'s {vehicle_word}",
+   "body": "Hi {first}, I don't want to crowd your inbox, so this is my last note for now. If it would ever be interesting to have a second fleet contact for {company}, just reply here and I'll put options together that same day.\n\n{signature}",
    "needs": "email"
   }
  ],
