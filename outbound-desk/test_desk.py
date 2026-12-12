@@ -442,14 +442,14 @@ class FleetSearch(DeskTest):
         self.assertIn("1 too far", out)
         self.assertIn("1 closed", out)
         listing = D.read_csv(os.path.join(folder, "fleet_search.csv"))
-        self.assertEqual([r["Category"] for r in listing], ["Landscaping & tree", "Plumbing & HVAC"])
+        self.assertEqual([r["Category"] for r in listing], ["2. Landscaping & tree", "3. Plumbing & HVAC"])
         self.assertEqual(listing[0]["Trucks"], "7")
         self.assertEqual(listing[0]["Town"], "Howell")
         self.assertIn("Vehicles found", listing[0])
         self.assertEqual(D.load_profile(self.p, "shore-line-plumbing")["segment"], "plumbing-hvac")
         pay = D.table_payload(os.path.join(folder, "fleet_search.csv"), "Fleet search 2026-12-15")
         self.assertIn('"Category" SELECT(', pay["schema"])
-        self.assertIn("'Landscaping & tree':", pay["schema"])
+        self.assertIn("'2. Landscaping & tree':", pay["schema"])
         code, out = self.run_cmd("fleet-search", "finish", "--folder", folder, "--no-safer")
         self.assertIn("Kept 2", out)  # not worked yet, so still listed
 
@@ -517,13 +517,13 @@ class FleetNoScraper(DeskTest):
             D.http_post_json = old
             del os.environ["GOOGLE_PLACES_API_KEY"]
         self.assertEqual(code, 0, out)
-        self.assertIn("USDOT carriers in those towns: 1", out)
+        self.assertIn("USDOT carriers in those towns: 2", out)  # the one-truck carrier fills in (under 2,000)
         self.assertEqual(len(calls), 5)  # stopped at the 900 monthly cap
         self.assertIn("stopped at the monthly cap", out)
         listing = D.read_csv(os.path.join(self.dir, "fleet_search", "2026-12-15", "fleet_search.csv"))
         names = sorted(r["Business"] for r in listing)
-        self.assertEqual(names, ["Green Acres Landscaping", "Shore Line Plumbing"])  # one row per business
-        self.assertEqual(sorted(r["Batch"] for r in listing), ["Later", "This week"])  # weekly batch size
+        self.assertEqual(names, ["Green Acres Landscaping", "Shore Line Plumbing", "Tiny One Truck"])  # one row each
+        self.assertEqual(sorted(r["Batch"] for r in listing), ["Later", "Later", "This week"])  # batch size
         self.assertEqual(listing[0]["Batch"], "This week")
         self.assertIn("This week's batch: 1 to start", out)
 
@@ -610,6 +610,34 @@ class TiersAndRefollow(DeskTest):
         rows = [dict(r, Tier="C") for r in rows[:3]]
         D.pick_batch(rows, cfg, None)
         self.assertEqual([r["Batch"] for r in rows], ["This week"] * 3)  # unused big slots go to C
+
+    def test_carrier_list_closest_first_capped_and_filled_with_one_truck(self):
+        cfg = D.read_json(D.FLEET_SEARCH)
+        towns = D.search_towns(cfg, 20)
+        near, far = towns[0]["name"], towns[-1]["name"]
+        self.CENSUS = [{"dot_number": "1", "legal_name": "FAR PAVING", "phy_city": D.town_key(far), "power_units": "9",
+                        "status_code": "A"},
+                       {"dot_number": "2", "legal_name": "NEAR PAVING", "phy_city": D.town_key(near),
+                        "power_units": "3", "status_code": "A"},
+                       {"dot_number": "3", "legal_name": "ONE TRUCK PAVING", "phy_city": D.town_key(near),
+                        "power_units": "1", "status_code": "A"}]
+        segs = D.read_json(D.SEGMENTS)
+        rows = D.usdot_area_rows(cfg, towns, segs)
+        self.assertEqual([r["title"] for r in rows], ["Near Paving", "One Truck Paving", "Far Paving"])
+        self.assertTrue(rows[0]["latitude"])  # placed at its town, so distance works
+        rows = D.usdot_area_rows(cfg, towns, segs, cap=2)
+        self.assertEqual([r["title"] for r in rows], ["Near Paving", "Far Paving"])  # 2+ trucks first, C only fills
+
+    def test_pull_goes_category_first_then_size_then_closest(self):
+        cfg = {"batch": {"pull_size": 4, "c_share": 0}}
+        rows = [{"Category rank": 2, "Tier": "A", "Miles": 1}, {"Category rank": 1, "Tier": "Van", "Miles": 1},
+                {"Category rank": 1, "Tier": "A", "Miles": 9}, {"Category rank": 1, "Tier": "A", "Miles": 2},
+                {"Category rank": 3, "Tier": "A", "Miles": 1}]
+        for r in rows:
+            r["Status"] = "Ready"
+        D.assign_pull_order(rows, cfg)
+        order = [(r["Category rank"], r["Tier"], r["Miles"]) for r in sorted(rows, key=lambda r: r["Pull order"])]
+        self.assertEqual(order, [(1, "A", 2), (1, "A", 9), (1, "Van", 1), (2, "A", 1), (3, "A", 1)])
 
     def test_stop_ends_the_three_month_track(self):
         self.finish()

@@ -6,11 +6,20 @@
   "lon": -74.295,
   "radius_miles": 20
  },
+ "category_rank": {
+  "_about": "Best category for fleet vehicles = 1. Pulls go by category first, then size tier (A, B, Van), then closest. Anything not in these six ranks 7 (Other).",
+  "construction": 1,
+  "landscaping": 2,
+  "plumbing-hvac": 3,
+  "electrical": 4,
+  "cleaning-delivery": 5,
+  "professional": 6
+ },
  "batch": {
   "pull_size": 100,
   "c_share": 0.1667,
   "check_size": 10,
-  "_about": "Once a month (fleet-search month, when you ask), the whole 20-mile area is searched until the free Google searches for the month are used up (monthly_cap). Every business found is then checked check_size (10) at a time and added to the master list (closer/fleet_master.csv, the Fleet Master List in Notion), saved after every batch. Nothing starts a sequence there. desk.py pull --count 100 moves leads into sequences when you ask, keeping the tier mix: c_share (1 in 6, from the 25 of 150 rule) are one-truck C businesses, the rest A first, then B, then Van. Slots one group can't fill go to the other. Ask for the next pull once you've done the first touch on the last one."
+  "_about": "Once a month (fleet-search month, when you ask), the whole 20-mile area is searched until the free Google searches for the month are used up (monthly_cap). Every business found is then checked check_size (10) at a time and added to the master list (closer/fleet_master.csv, the Fleet Master List in Notion), saved after every batch. Nothing starts a sequence there. desk.py pull --count 100 moves leads into sequences when you ask, keeping the tier mix: c_share (1 in 6, from the 25 of 150 rule) are one-truck C businesses, the rest by category rank first (construction, landscaping, plumbing/HVAC, electrical, cleaning/delivery, office), then size tier (A, B, Van), then closest to the dealership. The master list's Pull order column numbers everyone in that order. Slots one group can't fill go to the other. Ask for the next pull once you've done the first touch on the last one."
  },
  "categories": {
   "landscaping": [
@@ -447,6 +456,7 @@
  },
  "usdot": {
   "min_power_units": 2,
-  "_about": "Free FMCSA Company Census list: active NJ carriers whose physical city is one of the towns in range and that have at least min_power_units trucks."
+  "_about": "Free FMCSA Company Census list: active NJ carriers whose physical city is one of the towns in range, closest towns first. Up to max_carriers (2,000) with min_power_units (2) or more trucks; if there are fewer, one-truck carriers fill the rest. No Google searches are used.",
+  "max_carriers": 2000
  }
 }
