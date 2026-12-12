@@ -18,8 +18,8 @@
     {
      "day": 1,
      "channel": "text",
-     "hook": "I noticed your {model}'s lease wraps up {when}{p95_and}.",
-     "ask": "Would it be interesting if I mapped out your options now so nothing sneaks up on you?"
+     "hook": "I noticed your {model}'s lease wraps up {when}, which puts you in a great spot for an early lease renewal{p95_and}.",
+     "ask": "Would it be interesting if I sent you some options?"
     },
     {
      "day": 1,
