@@ -241,8 +241,8 @@ python3 "${CLAUDE_SKILL_DIR}/desk.py" note --id <id> --source last30days --text 
       result lists them so the user can re-copy). Put Focus's "Estimated mileage" in `estimated_mileage`; never the plain "Mileage" under
       "Mileage at Sale". Ask for the consent status if the paste doesn't show it. Run `python3
       concierge.py build --json <file>`.
-    - **HOLD.** If Focus shows a salesperson other than the user, or none, the result is HOLD: tell the
-      user who Focus shows and stop. Draft nothing, write nothing to Notion.
+    - **Salesperson.** Work every customer the user enters, whoever Focus lists as the salesperson (or
+      no one). Those reps have usually left the store, so the customer is the user's to sell.
     - **What it decides.** Equity: the higher of the two platforms. Mileage: the higher one. Maturity:
       Focus. Lane: 1 lease ending within 6 months (even with negative equity), 2 lease with equity of $0
       or more, 3 lease without, 4 finance with equity, 5 finance without, 6 cash or paid off, 7 service
