@@ -202,14 +202,17 @@ def check(scripts):
 
 
 def channels(rec):
-    """Which channels the consent on file allows."""
+    """Which channels the consent on file allows. Texts go out with or without written consent (the user's
+    choice, 2026-12-12: touch 1 is always a text); only Do Not Call limits a customer to email."""
     c = (rec.get("consent") or "").lower()
-    ok = {"email"}
-    if "dnc" not in c:
-        ok.add("call")
-    if "signed" in c or "written" in c:
-        ok.add("text")
-    return ok
+    if "dnc" in c:
+        return {"email"}
+    return {"email", "call", "text"}
+
+
+def has_text_consent(rec):
+    c = (rec.get("consent") or "").lower()
+    return "signed" in c or "written" in c or "verbal" in c
 
 
 def touches(lane):
@@ -253,8 +256,9 @@ def next_steps(rec, lane, use, ok, touch):
     when = {"call": cfg["calls"], "text": cfg["texts"], "email": "any time"}[use]
     steps = ["Touch %d of %d: %s script (%s). Never outside 8am to 9pm their time." % (
         touch, touches(lane), use, when)]
-    if "text" not in ok:
-        steps.append("No written text consent on file, so no marketing texts (NJ). Use the email or call script.")
+    if "text" in ok and not has_text_consent(rec):
+        steps.append("No text consent on file: send the text from your own phone, by hand, and the moment they "
+                     "reply STOP, mark them Opted out (it covers every channel).")
     if "call" not in ok:
         steps.append("On Do Not Call: email only.")
     steps.append('Tell Claude "touch %d done by %s" and the next touch gets drafted and dated.' % (touch, use))
