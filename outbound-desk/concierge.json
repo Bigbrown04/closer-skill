@@ -1,5 +1,5 @@
 {
- "_about": "Customer outbound (Bowtie Concierge): service-drive customers from FOCUS and Mastermind. Each lane's touches follow the playbook's per-lane cadence table (day, channel, talking point); each touch has a hook and an ask. concierge.py turns them into a text, an email and a call script. Rules: open with 'Hey {first},', the first touch's hook starts 'I noticed your...', asks are 'Would it be interesting if I...' or 'Would it be crazy if...', never a price, payment, rate, discount, rebate or dollar figure, texts stay at three sentences plus the STOP line, no em dashes, never 'just checking in'. {p95} is the 95th-percentile trade line; it only appears where equity is $0 or more, because you back it with your offer.",
+ "_about": "Customer outbound (Bowtie Concierge): service-drive customers from FOCUS and Mastermind. Each lane's touches follow the playbook's per-lane cadence table (day, channel, talking point); each touch has a hook and an ask. concierge.py turns them into a text, an email and a call script. Touch 1 is always a text (Zack's rule, 2026-12-12). Rules: open with 'Hey {first},', the first touch's hook starts 'I noticed your...', asks are 'Would it be interesting if I...' or 'Would it be crazy if...', never a price, payment, rate, discount, rebate or dollar figure, texts stay at three sentences plus the STOP line, no em dashes, never 'just checking in'. {p95} is the 95th-percentile trade line; it only appears where equity is $0 or more, because you back it with your offer.",
  "me": {
   "first": "Zack",
   "self_id": "Zack from Lester Glenn Freehold Chevy",
@@ -17,13 +17,13 @@
    "touches": [
     {
      "day": 1,
-     "channel": "call",
-     "hook": "I noticed your {model}'s lease wraps up {when}{p95_and}.",
-     "ask": "Would it be interesting if I mapped out your options now so nothing sneaks up on you?"
+     "channel": "text",
+     "hook": "I noticed your {model}'s lease wraps up {when}, which puts you in a great spot for an early lease renewal{p95_and}.",
+     "ask": "Would it be interesting if I sent you some options?"
     },
     {
      "day": 1,
-     "channel": "text",
+     "channel": "call",
      "hook": "Your {model}'s lease wraps up {when}, and a 15-minute options review takes the guesswork out of it.",
      "ask": "Would it be crazy to grab 15 minutes on it this week or next?"
     },
@@ -72,13 +72,13 @@
    "touches": [
     {
      "day": 1,
-     "channel": "call",
+     "channel": "text",
      "hook": "I noticed your {model} is in a great spot on its lease, and {p95}.",
      "ask": "Would it be interesting if I got you a real appraisal so you know exactly where you stand?"
     },
     {
      "day": 1,
-     "channel": "text",
+     "channel": "call",
      "hook": "{models} like yours are exactly what our pre-owned team is looking for.",
      "ask": "Would it be crazy to get you a quick trade number this week or next?"
     },
@@ -127,7 +127,7 @@
    "touches": [
     {
      "day": 1,
-     "channel": "call",
+     "channel": "text",
      "hook": "I noticed your {model} still has some time on the lease, so there's no rush at all.",
      "ask": "Would it be interesting if I walked you through your lease-end options so you have a plan?"
     },
@@ -176,13 +176,13 @@
    "touches": [
     {
      "day": 1,
-     "channel": "call",
+     "channel": "text",
      "hook": "I noticed your {model} is one of the most requested on our lot, and {p95}.",
      "ask": "Would it be interesting if I got you a real appraisal so you know where you stand?"
     },
     {
      "day": 1,
-     "channel": "text",
+     "channel": "call",
      "hook": "I can put a written appraisal together on your {model}.",
      "ask": "Would it be crazy to get you a quick trade number, no strings?"
     },
@@ -231,7 +231,7 @@
    "touches": [
     {
      "day": 1,
-     "channel": "call",
+     "channel": "text",
      "hook": "I noticed your {model}{miles_milestone}, and I wanted to make sure you know what's still covered.",
      "ask": "Would it be interesting if I sent you a quick rundown?"
     },
@@ -274,13 +274,13 @@
    "touches": [
     {
      "day": 1,
-     "channel": "call",
+     "channel": "text",
      "hook": "I noticed your {model} is paid off, and {p95}.",
      "ask": "Would it be interesting if I sent you what it would bring today, even if you don't buy from us?"
     },
     {
      "day": 2,
-     "channel": "text",
+     "channel": "call",
      "hook": "I can put a written appraisal together on your {model}, just so you know where it stands.",
      "ask": "Is it a bad idea to send it over, no strings?"
     },
@@ -323,7 +323,7 @@
    "touches": [
     {
      "day": 1,
-     "channel": "call",
+     "channel": "text",
      "hook": "I noticed your {model} has been in to see us for service{miles_clause}, and I wanted to say thanks for trusting our shop.",
      "ask": "Would it be interesting if I got you an appraisal while it's here, so you know where it stands?"
     },
@@ -366,13 +366,13 @@
    "touches": [
     {
      "day": 1,
-     "channel": "call",
+     "channel": "text",
      "hook": "I noticed your {model} comes to us for service, and I wanted to say thanks and ask how you're loving it.",
      "ask": "Would it be crazy to keep me in mind if anyone you know is shopping?"
     },
     {
      "day": 3,
-     "channel": "text",
+     "channel": "call",
      "hook": "Here's my contact info so you have it handy.",
      "ask": "Would it be interesting if I took care of anyone you send my way?"
     },

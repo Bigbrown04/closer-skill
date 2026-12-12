@@ -252,13 +252,13 @@ python3 "${CLAUDE_SKILL_DIR}/desk.py" note --id <id> --source last30days --text 
       a text over three sentences, or one that doesn't start "Hey [Name],".
     - **Write it.** Create the Sequences row from the `notion` block (Status Not started, Touch # 0, so it
       shows as due today), then show the user the lane, why, any CHECK lines and the touch 1 scripts.
-      Texts need written consent on file; otherwise the result says to use the call or email script.
+      Touch 1 is always a text, for every customer (the user's rule); only Do Not Call switches it to email.
     - **Touch done.** When the user says "touch N done by text/email/call" for someone: read their
       Sequences row, run `concierge.py next --json <row> --done N --channel <channel>`, and update the row
       with the `notion` block (Touch #, Channel used, Date contacted, Status, and the next touch's three
       scripts, which replace the old ones). The formula then dates the next touch. Each lane follows
-      the playbook's cadence table (4 to 8 touches over about 30 days, opening with a live call; a text
-      touch without written consent becomes a call, or an email on Do Not Call). After the last touch the
+      the playbook's cadence table (4 to 8 touches over about 30 days, opening with a text; on Do Not Call
+      every touch becomes an email). After the last touch the
       status becomes No response, which is the monthly nurture; their next service visit restarts the lane. Never leave a row on a touch
       the user said is done.
     - **Reply.** `concierge.py reply --json <row> --how "Replied to text" --said "<what they said>"`:

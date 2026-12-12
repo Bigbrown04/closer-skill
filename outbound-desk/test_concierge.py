@@ -32,7 +32,7 @@ class Build(unittest.TestCase):
         self.assertIn("Silverados like yours are in the 95th percentile", t)
         self.assertTrue(t.endswith("Reply STOP to opt out."))
         self.assertEqual(C.check(out["scripts"]), [])
-        self.assertEqual(out["channel"], "call")  # the playbook opens every lane with a live call
+        self.assertEqual(out["channel"], "text")  # touch 1 is always a text
         n = out["notion"]
         self.assertEqual((n["Lane"], n["Status"], n["Touch #"]), ("Lease maturing <6mo", "Not started", 0))
         self.assertEqual(n["Est. equity ($)"], 24890)
@@ -75,13 +75,18 @@ class Build(unittest.TestCase):
         d["focus"]["last_ro"] = "01/02/2023"
         self.assertEqual(C.cmd_build(d, TODAY)["lane"], "8")
 
-    def test_no_written_consent_means_no_text(self):
+    def test_text_goes_first_without_written_consent(self):
         rec = C.reconcile(cust(consent="EBR (RO date)"), TODAY)
-        _, use, ok = C.draft(rec, "1", 2, TODAY)  # touch 2 is a text in the playbook
-        self.assertEqual(use, "call")
-        self.assertIn("shoot you a quick email", C.draft(rec, "1", 1, TODAY)[0]["call"])
+        _, use, ok = C.draft(rec, "1", 1, TODAY)
+        self.assertEqual(use, "text")
         out = C.cmd_build(cust(consent="EBR (RO date)"), TODAY)
-        self.assertIn("No written text consent", " ".join(out["next_steps"]))
+        self.assertEqual(out["channel"], "text")
+        self.assertIn("No text consent on file", " ".join(out["next_steps"]))
+        self.assertTrue(out["scripts"]["text"].endswith("Reply STOP to opt out."))
+
+    def test_every_lane_opens_with_a_text(self):
+        for lane, ln in C.config()["lanes"].items():
+            self.assertEqual(ln["touches"][0]["channel"], "text", lane)
         out = C.cmd_build(cust(consent="DNC"), TODAY)
         self.assertEqual(out["channel"], "email")
 
