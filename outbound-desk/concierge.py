@@ -36,7 +36,8 @@ MAKES = r"(chevrolet|chevy|gmc|ford|ram|dodge|toyota|honda|nissan|jeep|hyundai|k
 BANNED = re.compile(r"\$|\bprices?\b|\bpricing\b|\bpayments?\b|\bmonthly\b|\bper month\b|\bapr\b|\brates?\b|"
                     r"\bdiscounts?\b|\brebates?\b|\bpayoff\b|\bmsrp\b|cash back|below invoice|\bdown payment|"
                     r"due at signing|act now|limited time|last chance|don't miss out|\bhurry\b|\bguaranteed\b|"
-                    r"best deal|lowest|\u2014|just checking in|just following up", re.I)
+                    r"best deal|lowest|\u2014|just checking in|just following up|"
+                    r"(even )?if you (don['\u2019]?t|do not|didn['\u2019]?t|never) (buy|purchase)|buy(ing)? from us", re.I)
 CHANNEL_NAME = {"text": "Text", "email": "Email", "call": "Phone/Voicemail"}
 
 
