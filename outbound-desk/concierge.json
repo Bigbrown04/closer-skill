@@ -270,12 +270,12 @@
   "6": {
    "name": "Cash/paid-off",
    "why": "Paid cash or the loan is paid off",
-   "subject": "your {model}, owned outright",
+   "subject": "{owned_subject}",
    "touches": [
     {
      "day": 1,
      "channel": "text",
-     "hook": "I noticed your {model} is paid off, and {p95}.",
+     "hook": "I noticed your {owned_lead}, and {p95}.",
      "ask": "Would you consider trading in your {model} if we came to you with a strong trade offer?"
     },
     {

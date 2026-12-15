@@ -121,6 +121,24 @@ class Build(unittest.TestCase):
             self.assertIn("Would you consider trading in your {model} if we came to you with a strong trade offer?", asks[lane])
         self.assertGreaterEqual(len(set(asks.values())), 5)
 
+    def test_paid_off_lane_leads_with_expired_warranty_only_when_data_shows_it(self):
+        old = cust(focus={"vehicle": "2021 Chevrolet Traverse AWD 4dr Premier", "estimated_mileage": "107,880"},
+                   mastermind={"deal_type": "Cash", "mileage": "96,752"})
+        out = C.cmd_build(old, TODAY)
+        self.assertEqual(out["lane"], "6")
+        self.assertIn("I noticed your Traverse's factory warranty is no longer in effect based on its age,",
+                      out["scripts"]["text"])
+        self.assertEqual(C.check(out["scripts"]), [])
+        self.assertIn("and its warranty", out["scripts"]["email"])
+        flagged = cust(focus={"vehicle": "2025 Chevrolet Equinox LT", "estimated_mileage": "9,000"},
+                       mastermind={"deal_type": "Cash", "mileage": "8,000", "warranty": "Warranty is expired"})
+        self.assertIn("warranty is no longer in effect", C.cmd_build(flagged, TODAY)["scripts"]["text"])
+        newer = cust(focus={"vehicle": "2024 Chevrolet Equinox LT", "estimated_mileage": "30,000"},
+                     mastermind={"deal_type": "Cash", "mileage": "28,000"})
+        text = C.cmd_build(newer, TODAY)["scripts"]["text"]
+        self.assertIn("Equinox is paid off", text)
+        self.assertNotIn("warranty", text)
+
     def test_banned_words_are_caught(self):
         bad = {"text": "Hey Jo, it's Zack. Your monthly payment could drop $50. Ok?", "email": "", "call": ""}
         self.assertTrue(len(C.check(bad)) >= 3)
