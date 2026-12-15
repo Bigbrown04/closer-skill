@@ -126,6 +126,11 @@ def reconcile(data, today):
                if str(v).strip().upper() == "NOT VISIBLE"]
     if missing:
         flags.append("NOT VISIBLE, re-copy: " + ", ".join(missing))
+    said = str(m.get("warranty") or f.get("warranty") or "").lower()
+    year = re.match(r"\s*((?:19|20)\d\d)\b", vehicle or "")
+    # only claim it where the data shows it: the paste says expired, or the car is 5+ model years old with 60k+ miles
+    warranty_out = ("expired" in said or "out of" in said or "not in effect" in said) or bool(
+        year and today.year - int(year.group(1)) >= 5 and mileage is not None and mileage >= 60000)
     allow = num(m.get("mileage_allowance"))
     if allow and mileage and mileage > allow:
         flags.append("Over the lease mileage allowance ({:,.0f} vs {:,.0f}).".format(mileage, allow))
@@ -136,6 +141,7 @@ def reconcile(data, today):
             "phone": f.get("phone") or m.get("phone"), "email": f.get("email") or m.get("email"),
             "scores": {k: m.get(k) for k in ("bps", "in_market", "vehicle_score", "deal_score") if m.get(k)},
             "customer_no": f.get("customer_no") or h.get("customer_no"), "notes": h.get("notes"),
+            "warranty_out": warranty_out,
             "consent": data.get("consent") or ("EBR (RO date)" if f.get("last_ro") else "Service only")}
 
 
@@ -175,7 +181,11 @@ def fields(rec, today):
     model = rec["model"]
     p95 = cfg["p95"].replace("{models}", plural(model))
     good = rec["equity"] is not None and rec["equity"] >= 0
+    out_ = rec.get("warranty_out")
     return {"first": rec["first"] or "[fill: first name]", "model": model, "models": plural(model),
+            "owned_lead": ("%s's factory warranty is no longer in effect based on its age" % model) if out_
+            else "%s is paid off" % model,
+            "owned_subject": ("your %s and its warranty" % model) if out_ else ("your %s, owned outright" % model),
             "when": when_text(rec["maturity"], today), "p95": p95,
             "p95_and": (", and " + p95) if good else "",
             "miles_clause": (", and it's at {:,.0f} miles now".format(rec["mileage"])) if rec["mileage"] else "",
