@@ -264,6 +264,7 @@ python3 "${CLAUDE_SKILL_DIR}/desk.py" note --id <id> --source last30days --text 
     - **Reply.** `concierge.py reply --json <row> --how "Replied to text" --said "<what they said>"`:
       create the Warm Leads row (Source sequence pointing at their Sequences row) and update the
       Sequences row to Moved to Warm Leads. A STOP sets Opted out and ends all marketing to them.
+    - **The ask.** Don't default to "Would it be interesting...". Touch 1's ask fits the lane and deal; trade lanes ask "Would you consider trading in your [vehicle] if we came to you with a strong trade offer?". Never "even if you don't buy from us".
     - Contact only 8am to 9pm their time. The user sends every message.
 
 ## Works with the user's other plugins

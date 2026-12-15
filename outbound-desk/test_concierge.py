@@ -112,6 +112,15 @@ class Build(unittest.TestCase):
                 for text in C.draft(rec, lane, touch, TODAY)[0].values():
                     self.assertNotRegex(text, r"(?i)buy from us|don.t buy")
 
+    def test_touch_1_asks_vary_and_lean_into_the_deal(self):
+        cfg = C.config()
+        asks = {k: l["touches"][0]["ask"] for k, l in cfg["lanes"].items()}
+        for lane, ask in asks.items():
+            self.assertFalse(ask.startswith("Would it be interesting"), lane)
+        for lane in ("2", "4", "6"):
+            self.assertIn("Would you consider trading in your {model} if we came to you with a strong trade offer?", asks[lane])
+        self.assertGreaterEqual(len(set(asks.values())), 5)
+
     def test_banned_words_are_caught(self):
         bad = {"text": "Hey Jo, it's Zack. Your monthly payment could drop $50. Ok?", "email": "", "call": ""}
         self.assertTrue(len(C.check(bad)) >= 3)
