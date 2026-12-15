@@ -101,6 +101,17 @@ class Build(unittest.TestCase):
         self.assertIn("NOT VISIBLE, re-copy: Mastermind equity", flags)
         self.assertIn("Over the lease mileage allowance", flags)
 
+    def test_never_says_even_if_you_dont_buy_from_us(self):
+        for line in ("even if you don't buy from us", "even if you do not buy from us", "if you never buy from us",
+                     "even if you don\u2019t buy"):
+            bad = {"text": "Hey Jo, it's Zack. Want a number, %s? Reply STOP to opt out." % line, "email": "", "call": ""}
+            self.assertTrue(C.check(bad), line)
+        rec = C.reconcile(cust(mastermind={"deal_type": "Cash"}), TODAY)
+        for lane in C.config()["lanes"]:
+            for touch in range(1, C.touches(lane) + 1):
+                for text in C.draft(rec, lane, touch, TODAY)[0].values():
+                    self.assertNotRegex(text, r"(?i)buy from us|don.t buy")
+
     def test_banned_words_are_caught(self):
         bad = {"text": "Hey Jo, it's Zack. Your monthly payment could drop $50. Ok?", "email": "", "call": ""}
         self.assertTrue(len(C.check(bad)) >= 3)

@@ -276,7 +276,7 @@
      "day": 1,
      "channel": "text",
      "hook": "I noticed your {model} is paid off, and {p95}.",
-     "ask": "Would it be interesting if I sent you what it would bring today, even if you don't buy from us?"
+     "ask": "Would it be interesting if I sent you what it would bring today, no strings?"
     },
     {
      "day": 2,
