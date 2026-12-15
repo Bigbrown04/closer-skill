@@ -257,7 +257,7 @@ python3 "${CLAUDE_SKILL_DIR}/desk.py" note --id <id> --source last30days --text 
       Sequences row, run `concierge.py next --json <row> --done N --channel <channel>`, and update the row
       with the `notion` block (Touch #, Channel used, Date contacted, Status, and the next touch's three
       scripts, which replace the old ones). The formula then dates the next touch. Each lane follows
-      the playbook's cadence table (4 to 8 touches over about 30 days, opening with a live call; a text
+      the playbook's cadence table (4 to 8 touches over about 30 days, touch 1 is always a text; a text
       touch without written consent becomes a call, or an email on Do Not Call). After the last touch the
       status becomes No response, which is the monthly nurture; their next service visit restarts the lane. Never leave a row on a touch
       the user said is done.
