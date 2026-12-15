@@ -32,7 +32,7 @@ class Build(unittest.TestCase):
         self.assertIn("Silverados like yours are in the 95th percentile", t)
         self.assertTrue(t.endswith("Reply STOP to opt out."))
         self.assertEqual(C.check(out["scripts"]), [])
-        self.assertEqual(out["channel"], "call")  # the playbook opens every lane with a live call
+        self.assertEqual(out["channel"], "text")  # touch 1 is always a text
         n = out["notion"]
         self.assertEqual((n["Lane"], n["Status"], n["Touch #"]), ("Lease maturing <6mo", "Not started", 0))
         self.assertEqual(n["Est. equity ($)"], 24890)
@@ -77,7 +77,7 @@ class Build(unittest.TestCase):
 
     def test_no_written_consent_means_no_text(self):
         rec = C.reconcile(cust(consent="EBR (RO date)"), TODAY)
-        _, use, ok = C.draft(rec, "1", 2, TODAY)  # touch 2 is a text in the playbook
+        _, use, ok = C.draft(rec, "1", 1, TODAY)  # touch 1 is a text
         self.assertEqual(use, "call")
         self.assertIn("shoot you a quick email", C.draft(rec, "1", 1, TODAY)[0]["call"])
         out = C.cmd_build(cust(consent="EBR (RO date)"), TODAY)
