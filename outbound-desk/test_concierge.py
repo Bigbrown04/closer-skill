@@ -121,6 +121,15 @@ class Build(unittest.TestCase):
             self.assertIn("Would you consider trading in your {model} if we came to you with a strong trade offer?", asks[lane])
         self.assertGreaterEqual(len(set(asks.values())), 5)
 
+    def test_long_dates_from_focus_are_read(self):
+        self.assertEqual(C.day("April 2, 2027"), datetime.date(2027, 4, 2))
+        self.assertEqual(C.day("Dec 1, 2026"), datetime.date(2026, 12, 1))
+        d = cust(focus={"maturity": "April 2, 2027", "vehicle": "2024 Chevrolet Blazer EV eAWD 4dr LT"},
+                 mastermind={"deal_type": "Lease", "equity": "-16,500"})
+        out = C.cmd_build(d, datetime.date(2026, 12, 16))
+        self.assertEqual(out["lane"], "1")  # lease ends in under 6 months
+        self.assertEqual(out["notion"]["date:Lease/Loan end:start"], "2027-04-02")
+
     def test_banned_words_are_caught(self):
         bad = {"text": "Hey Jo, it's Zack. Your monthly payment could drop $50. Ok?", "email": "", "call": ""}
         self.assertTrue(len(C.check(bad)) >= 3)
