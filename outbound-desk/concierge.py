@@ -70,7 +70,7 @@ def day(v):
     if isinstance(v, datetime.date):
         return v
     s = str(v).strip()
-    for fmt in ("%Y-%m-%d", "%m/%d/%Y", "%m/%d/%y", "%m-%d-%Y", "%b %Y", "%B %Y", "%m/%Y"):
+    for fmt in ("%Y-%m-%d", "%m/%d/%Y", "%m/%d/%y", "%m-%d-%Y", "%B %d, %Y", "%b %d, %Y", "%b %Y", "%B %Y", "%m/%Y"):
         try:
             return datetime.datetime.strptime(s[:10] if fmt == "%Y-%m-%d" else s, fmt).date()
         except ValueError:
